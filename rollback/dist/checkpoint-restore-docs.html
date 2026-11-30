@@ -613,7 +613,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 <h2 id="dp0-体例">体例</h2>
 <p><strong>代码引用。</strong> 进程级各章写成"<code>函数名</code>（<code>文件:行号</code>）"，代码基准是 <code>criu-rollback-dev@bc3cce913</code>。gsd 的核心包路径统一简写为 <code>ckpt/</code>，即 <code>packages/gsd/internal/services/checkpoint/</code>。内核补丁只引用"补丁文件名 + 函数名"，不引行号：<code>0002-overlayfs-hot-switch-checkpoint.patch</code> 是初始实现的补丁，<code>0003-overlayfs-hot-switch-fixes.patch</code> 是其上的全部修复。完整的代码地图在<a href="#dA">附录 A</a>。</p>
 <p><strong>交叉引用。</strong> 沙箱级各章的链接文字写成“第 N 章”，进程级各章只写章号，如 <code>[37](37-criu-920b-performance.md)</code>；附录写 <code>[附录 D](D-issue-resolution.md)</code>；需要指到节时写出节名，章内用 <code>§x.y</code>。</p>
-<p><strong>数字纪律。</strong> 判定性的实测数字只在第五、六篇的结果章。进程级完整功能与压测以 2026-10-08 的确认验证为准，2026-10-16 的六档分档和 2026-11-06 的全流程复测单列。每个数字在 <a href="#d43">43</a> 的出处表里能找到来源文件。其他章举数时当场标明平台、日期、代码版本和口径，这些数只为说明原理或过程，不能与结果章的数相减。不同平台、不同口径的同名指标不互相比较。容量单位用 MiB / GiB，时间用 ms。</p>
+<p><strong>数字纪律。</strong> 判定性的实测数字只在第五、六篇的结果章。进程级完整功能与压测以 2026-10-08 的确认验证为准，2026-10-16 的六档分档和 2026-11-06 的全流程复测单列。进程级的每个数字在 <a href="#d43">43</a> 的出处表里能找到来源文件；沙箱级的轮次与结果来源在<a href="#dH-5-轮次与结果来源索引">附录 H §5</a>，920B 数据的来源与条件在<a href="#dB-12-数据的来源与条件">附录 B §12</a>。其他章举数时当场标明平台、日期、代码版本和口径，这些数只为说明原理或过程，不能与结果章的数相减。不同平台、不同口径的同名指标不互相比较。容量单位用 MiB / GiB，时间用 ms。</p>
 <p><strong>平台标签。</strong> "新 920B"指 192.168.45.47 这台机器；"旧 920B"指已退役的那台，只在案例附录作为历史数据出现。950 是客户平台和实测主线，两套在 950 上的各轮见<a href="#d39">第 39 章</a>、<a href="#d41">第 41 章</a>，同负载对照见<a href="#d44">第 44 章</a>。</p>
 <p><strong>路径与命名。</strong> 进程级的命令和路径按运行时布局写：宿主 <code>/fc-criu/gsd</code>、<code>/fc-criu/orchestrator</code>、<code>/fc-criu/kernels/vmlinux-6.1.158/vmlinux.bin</code>，模板名 <code>base-criu</code>。2026-11-17 之前的布局是 <code>/fc-gsd/</code>、模板 <code>base-gsd</code>，第 35、37、38 章与附录里的实测记录保留当时的名字。结果文件里的开发期产物名只在 <a href="#d35">35</a> 的条件标签、<a href="#d43">43</a> 的出处表和<a href="#dA">附录 A</a> 的对照表里出现。</p>
 <p><strong>措辞。</strong> "初始实现"指修复之前的代码；"修改前 / 修复后"指同一份代码的两个阶段；"沙箱级"指第二篇的方案，"进程级"指第三篇的方案；"回滚"即 restore；拍快照的操作写 checkpoint，只有引用接口名时才写 <code>CreateCheckpoint</code>、<code>create()</code>。过程性的叙述（先怀疑什么、后来推翻什么）只在<a href="#dE">附录 E</a>、<a href="#dF">附录 F</a> 和 <a href="#d19">19</a>、<a href="#d20">20</a> 各主题的"根因"小节里，其余章只写现状。</p>
@@ -2246,7 +2246,7 @@ guest 的读      →  先查写层，没有再查底座
 </tr>
 </tbody>
 </table></div>
-<p>最后一行就是本书要讲清楚的事：<strong>怎么让虚机级快照的代价从与规格挂钩变成与改动量挂钩。</strong></p>
+<p>最后一行就是第二篇（沙箱级）要讲清楚的事：<strong>怎么让虚机级快照的代价从与规格挂钩变成与改动量挂钩。</strong>进程级（第三篇）换了一条路：不保存整台虚机，只保存用户进程和文件。</p>
 <p>一组实测数字能让这件事更具体。下面是 2026-08-25 在 920B 上量的 p50（早期开发版本，KVM 软件写保护，loop 设备上的 ext4，2 GB 模板）：</p>
 <div class="tw"><table>
 <thead>
