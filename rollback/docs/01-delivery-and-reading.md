@@ -15,9 +15,9 @@
 
 AI Agent 在 E2B 沙箱里执行任意命令，中途经常需要退回到之前某一步的状态重试。扔掉沙箱重做一遍有三个问题：耗时长，会重复调用外部 API，重做的环境也不保证和原来逐字节相同。这个需求有三个特征：一个任务里要退十几次（高频）；回退发生在 Agent 的决策循环里（低延迟）；沙箱的 IP、端口映射和连接不能中断（[第 2 章](02-background.md)）。
 
-E2B 原生的 pause / resume 要停掉沙箱，resume 时新建 Firecracker 进程，代价由固定开销和工作集决定，不随回退量变小（[第 3 章](03-goals-and-boundaries.md)）。本特性增加了另一条路径：**在同一个活沙箱里保存和恢复虚拟机状态**。
+E2B 原生的 pause / resume 要停掉沙箱，resume 时新建 Firecracker 进程，代价由固定开销和工作集决定，不随回退量变小（[第 3 章](03-goals-and-boundaries.md)）。本项目在同一个活沙箱里增加了两套快照回滚。先说**沙箱级快照回滚**（第二篇）：在虚拟机外面，由宿主**保存和原地写回整台虚拟机的状态**。
 
-- `sandbox.checkpoint` 提供四个接口：`create`（执行 checkpoint）、`restore`、`list`、`delete`。
+- `sandbox.checkpoint` 提供四个接口：`create`（执行 checkpoint）、`restore`、`list`、`delete`。本书把 restore 也叫“回滚”，两个词是同一个意思。
 - 保存的状态包括 guest 内存、vCPU、中断控制器、设备逻辑状态和根盘。restore 保留当前的 Firecracker 进程、宿主资源和沙箱标识。
 - 历史是一棵树，可以分支，也可以在保留的 checkpoint 之间前滚和回退。
 - checkpoint 绑定所属活沙箱的当前生命周期，不跨 orchestrator 重启、不跨节点，也不跨原生 pause / resume。长期保存和重建用原生快照（[第 31 章](31-native-cooperation-and-cost.md)）。
@@ -25,7 +25,7 @@ E2B 原生的 pause / resume 要停掉沙箱，resume 时新建 Firecracker 进�
 
 客户参考线是**增量 checkpoint ≤ 200 ms、原地 restore ≤ 100 ms**，按客户端墙钟 p50 判定，p99 并列给出，首次全量 checkpoint 单列不判定（[第 3 章](03-goals-and-boundaries.md)）。
 
-上面说的是**沙箱级快照回滚**（第二篇）：在虚拟机外面，由宿主保存和写回整台虚拟机的状态。本项目还交付了另一套做法，**进程级快照回滚**（第三篇）：在沙箱内部由守护进程 gsd 用 CRIU 保存和恢复用户进程，用 overlayfs 热切层回滚文件，Firecracker 不需要改动。两套用同一组 SDK 接口名（`create` / `restore` / `list` / `delete`），回滚的范围、代价的形状和失败的后果都不同：
+另一套是**进程级快照回滚**（第三篇）：在沙箱内部由守护进程 gsd 用 CRIU 保存和恢复用户进程，用 overlayfs 热切层回滚文件，Firecracker 不需要改动。两套用同一组 SDK 接口名（`create` / `restore` / `list` / `delete`），回滚的范围、代价的形状和失败的后果都不同：
 
 | | 沙箱级 | 进程级 |
 |---|---|---|
@@ -83,16 +83,9 @@ gsd 守护进程的核心包路径较长，统一简写为 `ckpt/`，即 `packag
 
 ### 3.2 进程级
 
-**在沙箱不停机的前提下，把沙箱里的用户进程和根文件系统退回过去某一时刻。**
-
+进程级要做的是：**在沙箱不停机的前提下，把沙箱里的用户进程和根文件系统退回过去某一时刻。**
 做这件事的是一个叫 gsd（Guest Sandbox Daemon）的守护进程。它以 root 身份运行在每个沙箱（Firecracker 虚拟机）**内部**，
-监听 49984 端口，对外提供四个接口，挂在 Python SDK 的 `sandbox.checkpoint` 下：
-
-- **checkpoint**（`create`）：把此刻的用户进程和根文件系统记下来，得到一个 checkpoint ID；
-- **restore**：把用户进程和根文件系统放回某个 checkpoint 那一刻；
-- **list / delete**：列出、删除本沙箱的 checkpoint。
-
-本书把 restore 也叫"回滚"，两个词是同一个意思。
+监听 49984 端口，提供与沙箱级同名的四个接口（§1），挂在 Python SDK 的 `sandbox.checkpoint` 下。
 
 实现上它把一次快照拆成两半，各用一种机制：
 
@@ -106,8 +99,7 @@ gsd 守护进程的核心包路径较长，统一简写为 `ckpt/`，即 `packag
 所以这套方案由四块组成，同在一个代码仓库里：guest 内的 **gsd 守护进程**、打了补丁的 **guest 内核**、
 建模板时把 gsd 装进沙箱的 **orchestrator 注入逻辑**，以及 **Python SDK**。Firecracker 本身没有改动。
 
-一个 AI Agent 在沙箱里执行多步任务：装依赖、改配置、跑构建、跑测试。某一步把环境搞坏了，它想回到上一步结束时的状态，
-换个做法重试。对很多这样的任务来说，值得保存的状态只有两样：**用户自己起的进程**，和**文件**。
+对很多 Agent 任务来说，值得保存的状态只有两样：**用户自己起的进程**和**文件**；
 内核里的状态、系统服务的状态、没写完的页缓存，任务并不关心。
 
 gsd 正是按这个范围做的：只保存 uid 1000 的用户进程和 overlay 根文件系统，别的一概不碰。
@@ -179,15 +171,15 @@ gsd 正是按这个范围做的：只保存 uid 1000 的用户进程和 overlay 
 
 沙箱级的同一条主线在[第 4 章](04-architecture-and-flow.md) §7、§8 逐步展开。
 
-## 4. 沙箱级：关键结论
-
-### 4.1 读数规则（两套通用）
+## 4. 读数规则（两套通用）
 
 - **平台不混用。** 950 的脏页后端是 HDBSS（`hdbss`），是客户平台和实测主线。920B 没有 HDBSS，脏页后端是 KVM 软件写保护（`kvm-wp`），是开发和长跑平台。920B 的数字不是 950 指标，两边的差值也不能算作 HDBSS 收益。
 - **口径不混用。** 客户端墙钟包含网络往返和服务端全部工作，用于达标判定；服务端 `total` 是服务端总耗时；`frozen` 是虚机被暂停的时长（[第 32 章](32-test-methodology.md)）。
 - **流程、断言和性能分开判断。** 脚本 PASS 表示流程和断言通过，不表示每档性能都在线内。
 
-### 4.2 性能：950 上哪些档位达标
+## 5. 沙箱级：关键结论
+
+### 5.1 性能：950 上哪些档位达标
 
 条件：950（Kunpeng 950 7592C），2026-11-18，`hdbss`，宿主没有配置 UB，产物盘 ext4，模板 `base`（内存产物 2048 MiB），单沙箱串行，内存与文件按 3:1 混合，perf-full 1040 次增量迭代全部为增量模式；orchestrator sha256 `e54489e4…`。下表是客户端墙钟，单位 ms；p99 用最近秩法，n = 60 时等于本轮最大值，不代表长期尾延迟。原始 JSONL 没有回传，统计值取自日志（[第 39 章](39-950-performance.md)）。
 
@@ -220,7 +212,7 @@ gsd 正是按这个范围做的：只保存 uid 1000 的用户进程和 overlay 
 
 resume 这一列不能只看数字：resume 返回时内存页还没有加载，256 MiB 档恢复后第一次读完内存负载要比快照前慢 92.8 ms；restore 返回时内存已经写回。resume 还换了一代 Firecracker 进程，这一代之前的 checkpoint 全部失效（[第 47 章](47-api-semantics.md)）。
 
-### 4.3 正确性
+### 5.2 正确性
 
 | 平台与日期 | 项 | 结果 |
 |---|---|---|
@@ -234,7 +226,7 @@ resume 这一列不能只看数字：resume 返回时内存页还没有加载，
 
 详情见[第 34 章](34-functional-verification.md)和[附录 B](B-920b-results.md)。正确性检查的核心是让被 `kill -9` 的进程带着原来的 PID 和启动时刻回来，这个结果证明恢复的是完整内存现场（[第 2 章](02-background.md#65-一个判断快照是否正确的强判据)）。
 
-### 4.4 并发与长跑
+### 5.3 并发与长跑
 
 | 平台与负载 | 条件 | 结果 |
 |---|---|---|
@@ -250,7 +242,7 @@ resume 这一列不能只看数字：resume 返回时内存页还没有加载，
 
 920B 的长跑数字是服务端、多沙箱口径，不和客户端墙钟的分档表比较。950 的结果是短时证据，不能换算成持续 QPS，也不能证明小时级稳定。详情见[第 42 章](42-concurrency-and-longrun.md)和[附录 B](B-920b-results.md)。
 
-### 4.5 原生精确增量
+### 5.4 原生精确增量
 
 ARM 适配基线上，原生 pause 用驻留判据决定导出哪些页：被换入过的页都算脏，读也算脏，粒度是 2 MiB。本书交付的代码在脏页跟踪开启时改用 Firecracker 的写跟踪位图，并把差分存储粒度从 2 MiB 降到 4 KiB，恢复时缺页单位仍是 2 MiB，内容从 4 KiB 映射拼接（[第 29 章](29-native-snapshot.md)、[第 30 章](30-native-precise-increment.md)）。
 
@@ -265,17 +257,17 @@ ARM 适配基线上，原生 pause 用驻留判据决定导出哪些页：被换
 - 兼容是单向的：新 orchestrator 能读旧快照，旧 orchestrator 读新快照会拒绝启动（[第 31 章](31-native-cooperation-and-cost.md)）。
 - 没有 HDBSS 的机器默认不开跟踪，原生 pause 走驻留判据。要精确增量需要显式设置 `FC_TRACK_DIRTY_PAGES=true`，并让所有沙箱承担写保护的运行期代价（[附录 B](B-920b-results.md)）。
 
-### 4.6 HDBSS
+### 5.5 HDBSS
 
 条件：950，2026-11-18（另有 2026-11-17 一轮），默认 order 1，另测 order 9；Kunpeng 950 7592C，guest 2 vCPU，arena 256 MiB 和 1024 MiB，每组合 n = 3（[第 39 章 §8](39-950-performance.md#8-hdbss-专项默认-order-1-的启用证据与写密集实测)）。
 
 - **已启用的证据有三级。** KVM cap 502 可用；Firecracker 自报 `hdbss`，dmesg 与 Firecracker 日志的 buffer order 都是 1；常驻写者的冷写每页 KVM 退出数为 0.0063（arena 256 MiB），远小于每页首写退出一次，恢复后 MD5 一致。
 - **首写仍有代价。** 冷写和热写耗时比约 2.2～2.6。这是这个负载上的估计，不是隔离测出的纯硬件成本。
 - **order 9 只减少 KVM 退出。** 每页退出数降到 order 1 的 0.35～0.74 倍，checkpoint、restore 耗时和差分体积没有可分辨的变化，默认保持 1。
-- **页分布影响很大。** 单写者 256 MiB，连续页 checkpoint / restore 为 35.5 / 76.8 ms，随机散页为 164.4 / 324.8 ms。2026-11-17 那一轮的完整组合里，随机散页从 64 MiB 起 restore 就超线（116.2 ms）。这张表主要写内存，不能和 §4.2 的混合档拼成一条曲线。
+- **页分布影响很大。** 单写者 256 MiB，连续页 checkpoint / restore 为 35.5 / 76.8 ms，随机散页为 164.4 / 324.8 ms。2026-11-17 那一轮的完整组合里，随机散页从 64 MiB 起 restore 就超线（116.2 ms）。这张表主要写内存，不能和 §5.1 的混合档拼成一条曲线。
 - **没有净收益结论。** 没有同机软件写保护对照，所以不给 HDBSS 相对软件后端的加速倍数。
 
-### 4.7 已测、跳过与待验证
+### 5.6 已测、跳过与待验证
 
 | 范围 | 已测 | 跳过 | 待验证 |
 |---|---|---|---|
@@ -289,24 +281,24 @@ ARM 适配基线上，原生 pause 用驻留判据决定导出哪些页：被换
 
 完整列表见[第 56 章](56-acceptance.md)和[第 60 章](60-status-and-directions.md)。[950 测试结果摘要](../evidence/950/README.md)逐轮记录了结论和验证边界。各轮身份分别记录，后一轮的哈希不追认前一轮。
 
-## 5. 进程级：关键结论
+## 6. 进程级：关键结论
 
-### 5.1 结论
+### 6.1 结论
 
 1. **能做到什么。** 进程级快照回滚在沙箱不停机的前提下，把 uid 1000 的用户进程树和 overlay 根文件系统退回过去某一时刻：
    进程用 CRIU 加 soft-dirty 增量，文件用 overlayfs 热切层。Firecracker 不需要改动。
 2. **功能和稳定性在新 920B 上验证通过。** 2026-10-08 的确认验证与 2026-11-06 的全流程复测都没有发现功能问题；
-   切换与范围外进程的并发、被换下对象的回收、删除竞争这些内核问题，都有压测或探针证据（§5.2、§5.3）。
+   切换与范围外进程的并发、被换下对象的回收、删除竞争这些内核问题，都有压测或探针证据（§6.2、§6.3）。
 3. **性能由两个量决定。** checkpoint 的耗时随本次改动量增长；restore 要杀掉并重建进程，耗时随被恢复进程的大小增长，
-   多棵树时随树数近似线性增长（§5.4，代价模型见 [28](28-cost-model.md)）。
+   多棵树时随树数近似线性增长（§6.4，代价模型见 [28](28-cost-model.md)）。
 4. **边界是清楚的。** 只回滚用户进程和 overlay 根文件系统，范围外的进程可能看到旧时间线或得到 `ESTALE`，
    已知限制集中在 [27](27-known-limits.md)，使用语义在 [48](48-semantics-and-limits.md)。
-5. **还有缺口。** 950 只跑了首轮验收和四组压测（全部 PASS，[41](41-950-results.md)），只支持 arm64 的 guest，更大规格、三棵以上的树和小时级连续运行都没有数据（§5.5）。
+5. **还有缺口。** 950 只跑了首轮验收和四组压测（全部 PASS，[41](41-950-results.md)），只支持 arm64 的 guest，更大规格、三棵以上的树和小时级连续运行都没有数据（§6.5）。
 
-本节只做汇总，数字和条件从第 [35](35-920b-functional.md)～[38](38-920b-stress.md) 章摘出，详细结果和口径以那三章为准。
+本节只做汇总，数字和条件从 [35](35-920b-functional.md)、[37](37-criu-920b-performance.md)、[38](38-920b-stress.md) 三章摘出，详细结果和口径以那三章为准。
 三种性能口径的负载和统计方式不同，同名指标不能跨表比较，也不能相减。
 
-### 5.2 功能
+### 6.2 功能
 
 条件：新 920B，2 vCPU / 2048 MB 的 guest，透明大页 `never`。2026-10-08 的代码是 `259f1a25c`；
 2026-11-06 的 orchestrator 在它之上只改了 `slot.go` 的 `VethName()`，gsd、guest 内核和镜像不变，SDK 为 `dcca61266`。
@@ -321,7 +313,7 @@ ARM 适配基线上，原生 pause 用驻留判据决定导出哪些页：被换
 
 修改前后的对照也有记录：`verify_clear_refs_race.py` 针对的漏页窗口，修改前的二进制 50 轮里有 31 轮漏页，修改后 30 轮 0 漏页（2026-09-23，新 920B，详见 [35](35-920b-functional.md)）。
 
-### 5.3 压测与专项
+### 6.3 压测与专项
 
 | 项 | 规模 | 结果 |
 |---|---|---|
@@ -333,7 +325,7 @@ ARM 适配基线上，原生 pause 用驻留判据决定导出哪些页：被换
 | 2026-11-06 复测 | 全部操作、无 worker 各 300 轮，多棵树、删文件密集各 200 轮 | 通过 |
 | 被删层的回收（`probe_leak.py`，2026-10-08） | 300 轮，每轮写 1 MiB | 被占着的磁盘从每轮 +1040 KB 降到 0 KB，`mnt_cache` 从每轮 +6.0 降到 −0.003 |
 
-### 5.4 性能
+### 6.4 性能
 
 **分档结果。** 下表每档一个新沙箱，只分配本档内存，改写后恢复本档全量基点；三轮的服务端 `total_ms` 中位数，单位 ms。
 两次都是三轮 18 次恢复，内容校验全部通过。每档只有三个样本，进程大小与改动量同时变化，不能用这张表隔离固定进程大小下的改动量效应。
@@ -353,7 +345,7 @@ ARM 适配基线上，原生 pause 用驻留判据决定导出哪些页：被换
 **多棵树。** 每棵 64 MiB，一、二、三棵树的 restore `total_ms` p50 为 32.9、60.4、93.3 ms，
 内存没有改动的增量 checkpoint 为 11.2、21.8、33.5 ms（2026-10-08，`verify_multitree.py` 的 V12）。
 
-### 5.5 没有覆盖的
+### 6.5 没有覆盖的
 
 | 项 | 现状 |
 |---|---|
@@ -365,7 +357,7 @@ ARM 适配基线上，原生 pause 用驻留判据决定导出哪些页：被换
 
 完整的缺口表在 [43](43-gaps-and-boundaries.md)，已知限制表在 [27](27-known-limits.md)。
 
-### 5.6 使用上最容易踩到的边界
+### 6.6 使用上最容易踩到的边界
 
 细节都在 [48](48-semantics-and-limits.md) 和 [27](27-known-limits.md)：
 
@@ -376,7 +368,9 @@ ARM 适配基线上，原生 pause 用驻留判据决定导出哪些页：被换
 - **restore 一旦开始杀进程就没有回头路。** 之后再失败，沙箱里的用户进程已经没有了，要再成功 restore 一次才能恢复到一个完整的状态。
 - **模板里固化了建模板时的内核和 gsd。** 换了内核或 gsd 之后必须重建模板，已有模板不会跟着变（[17](17-guest-boot-and-injection.md)、[50](50-deployment.md)）。
 
-## 6. 代码规模
+## 7. 代码规模
+
+下面是沙箱级的代码规模，由统计脚本生成。
 
 <!-- code-stats:summary:start -->
 
@@ -386,7 +380,7 @@ ARM 适配基线上，原生 pause 用驻留判据决定导出哪些页：被换
 
 进程级的代码规模（有效代码行，按组件分）也在[附录 G](G-code-size.md)。代码演进和工程修复案例：沙箱级见[附录 C](C-evolution-and-cases.md)，进程级见[附录 D](D-issue-resolution.md)、[附录 E](E-restore-slowness-case.md)、[附录 F](F-regression-case.md)。
 
-## 7. 阅读路径
+## 8. 阅读路径
 
 | 目标 | 阅读顺序 |
 |---|---|
@@ -396,7 +390,7 @@ ARM 适配基线上，原生 pause 用驻留判据决定导出哪些页：被换
 | 理解原生精确增量 | [第 2 章](02-background.md)第 5、6 节 → [第 29 章](29-native-snapshot.md) → [第 30 章](30-native-precise-increment.md) → [第 31 章](31-native-cooperation-and-cost.md) → [第 40 章](40-native-pause-resume.md) |
 | 使用沙箱级接口 | [第 45 章](45-sdk-quickstart.md) → [第 47 章](47-api-semantics.md) → [第 51 章](51-configuration-and-capacity.md)相关配置 → [第 54 章](54-troubleshooting.md) |
 | 使用进程级接口 | [第 46 章](46-quickstart.md) → [第 48 章](48-semantics-and-limits.md) → [第 25 章](25-failure-semantics.md) → [第 55 章](55-criu-troubleshooting.md) |
-| 部署、配置与诊断 | 沙箱级[第 49～54 章](49-build-and-self-check.md)，进程级[第 50 章](50-deployment.md)、[第 53 章](53-configuration-and-observability.md)、[第 55 章](55-criu-troubleshooting.md) → [第 39 章](39-950-performance.md)的实测条件 → [附录 H](H-environment-and-tools.md) |
+| 部署、配置与诊断 | 沙箱级[第 49 章](49-build-and-self-check.md)、[第 51 章](51-configuration-and-capacity.md)、[第 52 章](52-observability.md)、[第 54 章](54-troubleshooting.md)，进程级[第 50 章](50-deployment.md)、[第 53 章](53-configuration-and-observability.md)、[第 55 章](55-criu-troubleshooting.md) → [第 39 章](39-950-performance.md)的实测条件 → [附录 H](H-environment-and-tools.md) |
 | 接手开发 | 沙箱级：[第 4 章](04-architecture-and-flow.md) → 对应机制章节 → [第 58 章](58-development.md)；进程级：[第 16 章](16-architecture.md) → [第 24 章](24-end-to-end.md) → [第 59 章](59-extending.md)；最后读[第 60 章](60-status-and-directions.md)和附录 C、D |
 
 全书九篇在首页和侧栏按同一顺序组织：第二、三篇按套讲设计，第五、六、八篇按主题并排放两套的章，同一主题下沙箱级在前。附录 A 是两套的术语与速查，B 保存 920B 详细结果，C～F 是两套的工程修复与案例，G 是代码规模，H 是测试环境与工具。
@@ -406,7 +400,7 @@ ARM 适配基线上，原生 pause 用驻留判据决定导出哪些页：被换
 ## 本章要点
 
 - 沙箱级在同一个活沙箱里由宿主做 checkpoint 和 restore，不重建 Firecracker 进程；进程级由 guest 内的 gsd 用 CRIU 加 overlayfs 热切层回滚用户进程和根文件系统，Firecracker 不改；长期保存和跨节点仍用原生快照。
-- 沙箱级 950 单沙箱：混合 0～128 MiB 档两项达标，256 MiB 两项 p50 达标、restore p99 超线，512 MiB 的 restore 超线、checkpoint 在线附近；样本少。
+- 沙箱级 950 单沙箱：混合 0～128 MiB 档 checkpoint、restore 的 p50 与 p99 全部达标；192 MiB、256 MiB 档 checkpoint 达标，restore p50 达标（256 MiB 正好在线上）、p99 超线；512 MiB 极限档两项都超线；每档 n ≤ 100。
 - 沙箱级 920B 上 731877 次 restore 逐项一致，另有 long11 的 147557 次；950 目前只有短时并发证据，其中 N=16 有 1 次 restore 应答丢失（客户端 SDK 连接池问题，已修，见[第 42 章](42-concurrency-and-longrun.md) §2.3）。
 - 进程级 checkpoint 的耗时随改动量增长，restore 的耗时随进程大小增长、随树数近似线性增长；新 920B 上功能、压测全部通过。
 - 原生精确增量让导出量随写入量变化；950 的 pause / resume 六档已测，`create_snapshot()` 路径未测。

@@ -10,7 +10,7 @@
 4. 决定要不要加跑压测，以及怎么带看门狗跑、怎么判一组压测是否通过；
 5. 把结果按固定的目录结构留档并回传，写清这份结果的条件。
 
-上一章（[55](55-criu-troubleshooting.md)）按症状讲了排障。本章是第八篇的最后一章，也是部署的最后一步：按 [50](50-deployment.md) 部署完之后，把 checkpoint 与 restore 在这台机器上验一遍。
+进程级的前一章（[55](55-criu-troubleshooting.md)）按症状讲了排障。本章是第八篇的最后一章，也是部署的最后一步：按 [50](50-deployment.md) 部署完之后，把 checkpoint 与 restore 在这台机器上验一遍。
 每个脚本测什么、判据为什么长成那样，在 [33](33-testing-and-debug-kernel.md)；每一步该看到什么数，在 [35](35-920b-functional.md) 到 [38](38-920b-stress.md)——**本章不另写数字**，需要对数的地方都指向对应章的具体小节。
 跑的过程中某一步不过，按症状去查 [55](55-criu-troubleshooting.md)。
 

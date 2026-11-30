@@ -25,7 +25,7 @@ PID 1、envd、gsd 自己、各种 root 服务都在它上面运行，而 gsd �
 主题的划分与补丁 `0003-overlayfs-hot-switch-fixes.patch` 文件头的提交说明一致。
 本章提到的内核函数，除特别说明外都在这个补丁里；初始实现的补丁是 `0002-overlayfs-hot-switch-checkpoint.patch`，本章称它"原始补丁"。
 本章举的数字都是修复过程中各轮验证的数，只用来说明"修之前是什么样、修之后是什么样"，各轮的模板和内核构建不同，
-**不能互相相减，也不能与 [35](35-920b-functional.md)～[38](38-920b-stress.md) 的判定值相减**。
+**不能互相相减，也不能与 [35](35-920b-functional.md)、[37](37-criu-920b-performance.md)、[38](38-920b-stress.md) 的判定值相减**。
 
 ---
 

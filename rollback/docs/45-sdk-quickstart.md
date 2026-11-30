@@ -4,6 +4,8 @@
 
 用可运行的 Python 示例走通 checkpoint、restore、list、delete，看懂 `mem_mode` 和树形历史，并知道出错时去哪里查。这里假定 E2B 服务、本特性和配套 SDK 已经就绪，不展开服务部署和 SDK 安装流程。
 
+第八篇是实践部分，不再追问"为什么这样设计"，只讲怎么用、怎么部署、怎么运维、出了问题怎么查。两套的章按主题成对排列，沙箱级在前：快速上手（本章、[第 46 章](46-quickstart.md)）、接口语义（[第 47 章](47-api-semantics.md)、[第 48 章](48-semantics-and-limits.md)）、部署（[第 49 章](49-build-and-self-check.md)、[第 50 章](50-deployment.md)）、配置与观测（[第 51 章](51-configuration-and-capacity.md)、[第 52 章](52-observability.md)、[第 53 章](53-configuration-and-observability.md)）、排障（[第 54 章](54-troubleshooting.md)、[第 55 章](55-criu-troubleshooting.md)）、验收（[第 56 章](56-acceptance.md)、[第 57 章](57-acceptance-runbook.md)）。只用其中一套时，按标题前的“沙箱级：”或“进程级：”跳读即可。
+
 ## 1. 运行示例的前提
 
 确认现有服务包含本特性，业务解释器可导入配套 SDK，且已具备创建沙箱和访问沙箱地址的连接配置。示例默认模板别名 `base`，可替换为自己的可用模板。

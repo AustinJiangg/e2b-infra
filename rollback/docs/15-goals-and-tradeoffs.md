@@ -46,7 +46,7 @@
 
 进程级没有把某个耗时数字列为设计目标。原因是进程级 restore 的耗时主要由"被恢复的进程有多大"决定（[14](14-criu-and-incremental-memory.md)），
 它随业务而变，不是一个可以用常数概括的指标。性能方面进程级做的是两件事：把初始实现里不该有的开销找出来去掉（[附录 E](E-restore-slowness-case.md)），
-以及给出修复后的代价模型，让使用者能估算自己的场景（[28](28-cost-model.md)）。实测数字集中在 [35](35-920b-functional.md)～[38](38-920b-stress.md)。
+以及给出修复后的代价模型，让使用者能估算自己的场景（[28](28-cost-model.md)）。实测数字集中在 [35](35-920b-functional.md)、[37](37-criu-920b-performance.md)、[38](38-920b-stress.md)。
 
 ---
 

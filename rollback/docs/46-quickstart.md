@@ -10,8 +10,7 @@
 4. 说清 SDK 是怎么找到沙箱里的 gsd 的，哪些环境变量会改变这条路径；
 5. 第一次使用时遇到"进程树之间共享管道被拒""镜像放不下""restore 半途失败"三种情况，知道各自该怎么办。
 
-第八篇是实践部分，不再追问"为什么这样设计"，只讲怎么用、怎么部署、怎么运维、出了问题怎么查：
-本章与下一章（[48](48-semantics-and-limits.md)）面向在代码里调用 checkpoint / restore 的开发者，[50](50-deployment.md) 到 [57](57-acceptance-runbook.md) 面向部署、运维与验收。
+进程级的使用部分里，本章与 [48](48-semantics-and-limits.md) 面向在代码里调用 checkpoint / restore 的开发者，[50](50-deployment.md)、[53](53-configuration-and-observability.md)、[55](55-criu-troubleshooting.md)、[57](57-acceptance-runbook.md) 面向部署、运维与验收。
 本章只做一件事：把 SDK 装好，跑通第一个例子。回滚的语义与边界在 [48](48-semantics-and-limits.md)，错误码与异常类的完整对照在 [25](25-failure-semantics.md)。
 
 ---

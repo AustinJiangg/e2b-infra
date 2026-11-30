@@ -7,7 +7,7 @@
 - 说明并发与长跑怎么测、怎么判，偶发问题怎么缩小范围。
 - 列出原生精确增量的五类验证证据。
 
-方法用于判读结果，不能替代某一轮实际执行的证明。结果在 [第 34 章](34-functional-verification.md)～[第 56 章](56-acceptance.md)，920B 的完整明细在[附录 B](B-920b-results.md)。
+方法用于判读结果，不能替代某一轮实际执行的证明。结果在 [第 34 章](34-functional-verification.md)、[第 36 章](36-920b-performance.md)、[第 39 章](39-950-performance.md)、[第 40 章](40-native-pause-resume.md)、[第 42 章](42-concurrency-and-longrun.md)，验收判读在[第 56 章](56-acceptance.md)，920B 的完整明细在[附录 B](B-920b-results.md)。
 
 ## 1. 三层测试
 
@@ -50,7 +50,7 @@
 
 ## 2. 测试矩阵
 
-全书唯一一张。只记状态，数字见 [第 34 章](34-functional-verification.md)～[第 42 章](42-concurrency-and-longrun.md)。代码讲解基准见 [README](README.md)。950 的 smoke、func、perf、HDBSS 来自 2026-11-17 `test950.sh standard` 同一轮，orchestrator 与 FC 的 sha256 在该轮记录；2026-11-06 原生分档有 orchestrator hash 和完整 JSON，与 11-17 是同一份二进制。这些结果不能自动等同于代码基准的完整验收。
+全书唯一一张。只记状态，数字见 [第 34 章](34-functional-verification.md)、[第 36 章](36-920b-performance.md)、[第 39 章](39-950-performance.md)、[第 40 章](40-native-pause-resume.md)、[第 42 章](42-concurrency-and-longrun.md)。代码讲解基准见 [README](README.md)。950 的 smoke、func、perf、HDBSS 来自 2026-11-17 `test950.sh standard` 同一轮，orchestrator 与 FC 的 sha256 在该轮记录；2026-11-06 原生分档有 orchestrator hash 和完整 JSON，与 11-17 是同一份二进制。这些结果不能自动等同于代码基准的完整验收。
 
 | 要证的性质 | 脚本 / 用例 | 判据 | 920B | 950 |
 |---|---|---|---|---|

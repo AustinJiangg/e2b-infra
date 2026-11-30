@@ -123,7 +123,7 @@
 | **gsd** | Guest Sandbox Daemon | guest 内以 root 运行的守护进程，监听 49984，提供四个 RPC 和 `/health` | [13](13-problem-and-scope.md)、[16](16-architecture.md) |
 | **checkpoint** | checkpoint | 沙箱某一时刻"用户进程 + 根文件系统"的记录，也指拍它的操作；RPC 名 `CreateCheckpoint`，SDK 方法名 `create()` | [22](22-checkpoint.md) |
 | **restore / 回滚** | restore | 在沙箱不停机的前提下，把用户进程和根文件系统退回某个 checkpoint | [23](23-restore.md) |
-| **进程级 / 沙箱级** | — | 本书讲的是进程级（guest 内 CRIU 加 overlayfs）；沙箱级指沙箱级手册（`rollback/`）讲的 Firecracker 层回滚 | [44](44-sandbox-vs-process-level.md) |
+| **进程级 / 沙箱级** | — | 本书的两套快照回滚：进程级是第三篇的方案（guest 内 gsd 用 CRIU 加 overlayfs 热切层）；沙箱级是第二篇的方案（宿主 orchestrator 加分叉 Firecracker 的整机原地回滚） | [44](44-sandbox-vs-process-level.md) |
 | **用户进程树** | process tree | uid 1000 的一个进程连同它的全部子孙；CRIU 一次 dump 或 restore 的单位 | [21](21-process-trees.md) |
 | **根** | root（pid） | 一棵用户进程树的最上面那个进程：uid 1000、父进程不是用户进程、祖先里没有别的根 | [21](21-process-trees.md) |
 | **范围外进程** | — | 不被 gsd 冻结或杀掉的进程：PID 1、envd、gsd 自己、root 起的服务 | [13](13-problem-and-scope.md)、[20](20-overlay-cache-and-reclaim.md) |

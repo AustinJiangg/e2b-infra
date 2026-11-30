@@ -12,7 +12,7 @@
 6. 部署后用一段脚本逐项确认 guest 里的内核、gsd、CRIU 与文件系统布局都是预期的。
 
 前两章（[46](46-quickstart.md)、[48](48-semantics-and-limits.md)）面向调用方，从本章起面向部署与运维。本章讲"从代码到一个能用的模板"的全过程；
-装好之后有哪些开关、怎么看日志在下一章（[53](53-configuration-and-observability.md)），出了问题按症状查 [55](55-criu-troubleshooting.md)，成套的上机验收在 [57](57-acceptance-runbook.md)。
+装好之后有哪些开关、怎么看日志在进程级的下一章（[53](53-configuration-and-observability.md)），出了问题按症状查 [55](55-criu-troubleshooting.md)，成套的上机验收在 [57](57-acceptance-runbook.md)。
 
 本章的命令以新 920B（192.168.45.47）上实际做过的为准，代码基准是 `criu-rollback-dev@bc3cce913`。950：2026-11-17 按 §7 首次部署，全部 PASS，结果在 [41](41-950-results.md)。
 
@@ -151,7 +151,7 @@ cd - && git worktree remove /tmp/applycheck
 同一天加入 0005 之后（`criu-rollback-dev` 分支 `9c721b1`）再做一次：五个都 `apply OK`，树哈希是 `195148ba08e096ade6a0dfac5201b64977b94199`，与编出部署包里现在的 guest 内核 `6fdcd2d6…`（构建标识 `#2 SMP Mon Nov 23 15:55:37 CST 2026`）的源码树相同，config 与上一版相同。
 以后只要补丁文件没变，任何人在任何机器上重放都应当得到同一个哈希；得到别的值，说明基线 tag 不对，或者补丁文件被改过。前三个补丁文件各自的 sha256 记在 [35](35-920b-functional.md)，0004 的 sha256 是 `c2cd24607871370f4deec8efcc9192af407b549945e5d1c2d387645cf1421aed`，0005 的是 `bee02ee63e54246ea76e46f0c357f01f1dc21a1b2d9757c1e3a8a9f96e949f27`。
 
-调试用的内核（打开 KASAN、lockdep 等检查）用同一棵源码树、另一份 config 编，做法与注意事项在 [33](33-testing-and-debug-kernel.md)，config 片段随手册附带在 `scripts/kernel/`。
+调试用的内核（打开 KASAN、lockdep 等检查）用同一棵源码树、另一份 config 编，做法与注意事项在 [33](33-testing-and-debug-kernel.md)，config 片段在 `criu-rollback/scripts/kernel/`。
 
 ### 2.4 guest 基础镜像
 
