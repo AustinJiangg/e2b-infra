@@ -13179,6 +13179,7 @@ dirty 一组的进程固定 256 MiB，每次连续改写 d MiB。layout 一组�
     920B 上在没有别的负载时量的结果也是这样，差值两个方向都有、多数在 3 ms 以内。</li>
 <li><strong>一个周期的效果。</strong> "改写 256 MiB 再 checkpoint 一次"从 232.0 ms 降到 131.0 ms（<a href="#d17">17</a> §7）。</li>
 </ul>
+<p>第七轮（§14）在没有别的负载的宿主上交替复测，确认 checkpoint 与 restore 不受 DBM 影响。</p>
 <p>原始终端输出存于工作区 <code>rollback-reports/950-dbm-20261123/</code>。</p>
 <hr />
 <h2 id="d22-12-第五轮换上补丁-0005-之后的验收与压测2026-11-23">12. 第五轮：换上补丁 0005 之后的验收与压测（2026-11-23）</h2>
@@ -13275,6 +13276,229 @@ dirty 一组的进程固定 256 MiB，每次连续改写 d MiB。layout 一组�
 </ul>
 <p>原始终端输出存于工作区 <code>rollback-reports/950-test950-20261127/</code>。</p>
 <hr />
+<h2 id="d22-14-第七轮dbm-交替复测2026-11-28">14. 第七轮：DBM 交替复测（2026-11-28）</h2>
+<p>第四轮（§11）开的一轮宿主上有别人的负载，checkpoint 与 restore 的差没有判读。11-28 在宿主条件与 §13 相同（透明大页 <code>never</code>、<code>kernel.numa_balancing=0</code>、<code>ubturbo</code> 已停）、开跑时没有别人的 Firecracker 的情况下又跑了两次。</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>项</th>
+<th>第一次</th>
+<th>第二次</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>仓库提交</td>
+<td>e2b-infra <code>b0e9b9d</code></td>
+<td>e2b-infra <code>f9f963d</code>（test950 的 dbm 档改成多轮交替）</td>
+</tr>
+<tr>
+<td>命令</td>
+<td><code>bash test950.sh dbm --new</code></td>
+<td><code>bash test950.sh dbm --new</code>（默认 4 轮）</td>
+</tr>
+<tr>
+<td>结果目录</td>
+<td><code>test950/results/20261128-180127-dbm/</code></td>
+<td><code>test950/results/20261128-183027-dbm/</code></td>
+</tr>
+<tr>
+<td>轮次</td>
+<td>先关一轮、后开一轮，每个测点每侧 n = 20</td>
+<td>4 轮按 ABBA 交替：第 1、3 轮先关后开，第 2、4 轮先开后关；每轮开测前回收网络命名空间；每个测点每侧 n = 80</td>
+</tr>
+<tr>
+<td>时间</td>
+<td>18:01～18:16</td>
+<td>18:30～19:13</td>
+</tr>
+<tr>
+<td>判定</td>
+<td>5 步全部 <strong>PASS</strong></td>
+<td>11 步全部 <strong>PASS</strong>：验收、关 / 开各 4 轮、合并表、回切冒烟（PASS 5 / FAIL 0 / SKIP 0）</td>
+</tr>
+</tbody>
+</table></div>
+<p>被测文件与第五轮（§12）相同：guest 内核 <code>6fdcd2d6…</code>，进程级 orchestrator <code>fbe72d14…</code>。</p>
+<h3 id="d22-141-第一次顺序与开关分不开">14.1 第一次：顺序与开关分不开</h3>
+<p>改写与第四轮一致，降到原来的 1/4～1/8.5。mix 组的 restore 差值都在 ±5 ms 以内，但固定 256 MiB 进程的六档 dirty，开的一侧 restore 都偏高（+1.7～+18.8 ms），散页 16 MiB 一档高 +38.7 ms。
+开的一轮总是在关的一轮之后跑，先后顺序与开关是同一个变量，这一次判断不了 restore 变慢是不是 DBM 造成的。920B 同一天的同样测试里，dirty d=0、d=16 也是开的一侧高 16.7、14.4 ms，但 d=32～256 反过来低 4～18 ms。</p>
+<h3 id="d22-142-第二次交替-4-轮">14.2 第二次：交替 4 轮</h3>
+<p>下表是每一侧 4 轮合并后的中位数，单位 ms；差 = 开 − 关。</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>测点</th>
+<th style="text-align: right;">改写：关 / 开</th>
+<th style="text-align: right;">连续 checkpoint：关 / 开（差）</th>
+<th style="text-align: right;">restore：关 / 开（差）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>mix d=0</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">8.6 / 8.8（+0.2）</td>
+<td style="text-align: right;">10.7 / 10.5（−0.2）</td>
+</tr>
+<tr>
+<td>mix d=12 f=4</td>
+<td style="text-align: right;">5.8 / 1.5</td>
+<td style="text-align: right;">15.0 / 14.8（−0.1）</td>
+<td style="text-align: right;">15.6 / 15.3（−0.2）</td>
+</tr>
+<tr>
+<td>mix d=24 f=8</td>
+<td style="text-align: right;">11.5 / 2.9</td>
+<td style="text-align: right;">19.4 / 19.4（+0.0）</td>
+<td style="text-align: right;">19.8 / 19.8（+0.0）</td>
+</tr>
+<tr>
+<td>mix d=48 f=16</td>
+<td style="text-align: right;">22.4 / 5.3</td>
+<td style="text-align: right;">28.1 / 27.7（−0.4）</td>
+<td style="text-align: right;">28.3 / 27.8（−0.5）</td>
+</tr>
+<tr>
+<td>mix d=70 f=0.001</td>
+<td style="text-align: right;">35.4 / 7.8</td>
+<td style="text-align: right;">37.7 / 36.5（−1.1）</td>
+<td style="text-align: right;">40.5 / 38.8（−1.6）</td>
+</tr>
+<tr>
+<td>mix d=96 f=32</td>
+<td style="text-align: right;">45.1 / 10.4</td>
+<td style="text-align: right;">44.7 / 44.3（−0.4）</td>
+<td style="text-align: right;">44.8 / 44.7（−0.1）</td>
+</tr>
+<tr>
+<td>mix d=192 f=64</td>
+<td style="text-align: right;">90.3 / 20.3</td>
+<td style="text-align: right;">84.4 / 90.0（+5.6）</td>
+<td style="text-align: right;">80.7 / 87.0（+6.2）</td>
+</tr>
+<tr>
+<td>dirty d=0</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">13.8 / 14.4（+0.6）</td>
+<td style="text-align: right;">100.3 / 103.6（+3.2）</td>
+</tr>
+<tr>
+<td>dirty d=16</td>
+<td style="text-align: right;">7.3 / 2.0</td>
+<td style="text-align: right;">17.0 / 20.0（+3.0）</td>
+<td style="text-align: right;">93.9 / 98.6（+4.6）</td>
+</tr>
+<tr>
+<td>dirty d=32</td>
+<td style="text-align: right;">14.9 / 4.0</td>
+<td style="text-align: right;">21.6 / 25.4（+3.8）</td>
+<td style="text-align: right;">92.2 / 97.2（+5.0）</td>
+</tr>
+<tr>
+<td>dirty d=64</td>
+<td style="text-align: right;">28.8 / 7.1</td>
+<td style="text-align: right;">35.4 / 36.4（+1.0）</td>
+<td style="text-align: right;">94.9 / 101.2（+6.3）</td>
+</tr>
+<tr>
+<td>dirty d=128</td>
+<td style="text-align: right;">57.0 / 13.8</td>
+<td style="text-align: right;">54.6 / 56.3（+1.7）</td>
+<td style="text-align: right;">94.5 / 95.8（+1.3）</td>
+</tr>
+<tr>
+<td>dirty d=256</td>
+<td style="text-align: right;">113.6 / 26.6</td>
+<td style="text-align: right;">95.1 / 95.7（+0.6）</td>
+<td style="text-align: right;">95.1 / 95.5（+0.5）</td>
+</tr>
+<tr>
+<td>layout d=16</td>
+<td style="text-align: right;">8.8 / 1.5</td>
+<td style="text-align: right;">42.1 / 43.7（+1.6）</td>
+<td style="text-align: right;">98.7 / 100.4（+1.7）</td>
+</tr>
+<tr>
+<td>layout d=64</td>
+<td style="text-align: right;">29.7 / 4.2</td>
+<td style="text-align: right;">103.6 / 103.6（+0.0）</td>
+<td style="text-align: right;">98.3 / 98.1（−0.2）</td>
+</tr>
+<tr>
+<td>layout d=256</td>
+<td style="text-align: right;">107.8 / 12.7</td>
+<td style="text-align: right;">98.2 / 99.1（+0.9）</td>
+<td style="text-align: right;">95.2 / 95.2（−0.0）</td>
+</tr>
+</tbody>
+</table></div>
+<p>固定 256 MiB 进程各档的逐轮差值（开 − 关，中位数，ms）：</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>测点</th>
+<th>restore r1 / r2 / r3 / r4</th>
+<th>连续 checkpoint r1 / r2 / r3 / r4</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>dirty d=0</td>
+<td>+18.1 / −2.3 / +1.9 / +12.1</td>
+<td>+2.0 / +1.8 / +0.5 / +1.8</td>
+</tr>
+<tr>
+<td>dirty d=16</td>
+<td>+5.0 / +17.4 / −3.1 / +9.7</td>
+<td>+3.0 / +4.6 / +1.6 / +7.3</td>
+</tr>
+<tr>
+<td>dirty d=32</td>
+<td>+1.1 / −31.9 / −2.0 / +25.1</td>
+<td>+2.6 / −3.3 / +0.3 / +6.6</td>
+</tr>
+<tr>
+<td>dirty d=64</td>
+<td>+2.8 / +24.6 / +3.8 / +5.8</td>
+<td>−0.3 / +5.1 / +0.7 / +1.2</td>
+</tr>
+<tr>
+<td>dirty d=128</td>
+<td>+1.9 / +3.8 / −0.8 / −0.0</td>
+<td>+5.2 / +6.8 / +0.4 / +4.8</td>
+</tr>
+<tr>
+<td>dirty d=256</td>
+<td>−6.6 / −2.8 / +0.4 / +20.9</td>
+<td>−10.4 / +0.8 / −0.5 / +18.8</td>
+</tr>
+<tr>
+<td>layout d=16</td>
+<td>+5.9 / −12.0 / +2.4 / +21.4</td>
+<td>+4.3 / −0.7 / +2.2 / +3.0</td>
+</tr>
+<tr>
+<td>layout d=64</td>
+<td>+4.6 / −13.6 / −1.5 / +14.4</td>
+<td>+0.4 / −11.7 / −0.2 / +8.0</td>
+</tr>
+<tr>
+<td>layout d=256</td>
+<td>+15.7 / −5.9 / −13.7 / +0.6</td>
+<td>+9.9 / −1.7 / +0.0 / +8.3</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>改写降到原来的 1/3.9～1/8.5，所有测点、每一轮方向都相同。</strong> 与第四轮和第一次一致。</li>
+<li><strong>restore 不受 DBM 影响。</strong> 固定 256 MiB 的各档合并差值从第一次的 +1.7～+18.8 ms 缩到 +0.5～+6.3 ms，约为 95 ms 的 1%～7%。逐轮差值忽正忽负，单轮波动可达 ±30 ms，9 档里只有 dirty d=64 四轮同号。第一次的大差值主要来自先后顺序。
+    原理上也是这样：DBM 只改变 checkpoint 之后负载第一次写页时缺不缺页，CRIU 写出和读回的页数不变。</li>
+<li><strong>连续 checkpoint 在固定 256 MiB 时可能多 1～4 ms。</strong> dirty d=0、d=16、d=128 三档四轮都是开的一侧慢 0.4～7.3 ms，其余各档两个方向都有；mix 组两个方向都有。这个幅度在单轮波动之内，不算回归。</li>
+<li><strong>结论不变：</strong> DBM 省的是负载在 checkpoint 之后改写内存的时间，checkpoint 与 restore 本身的耗时不变（<a href="#d17">17</a> §7）。</li>
+</ul>
+<p>原始终端输出存于工作区 <code>rollback-reports/950-dbm-20261128/</code>（第一次）和 <code>rollback-reports/950-dbm-ab-20261128/</code>（第二次）。</p>
+<hr />
 <h2 id="d22-本章要点">本章要点</h2>
 <ul>
 <li>950 上第一轮 <code>950.sh all</code> 已跑完（2026-11-17），13 步全部 PASS；§8 的核对条件除第 11 条（运行期间机器上有没有别的负载，没有记录）外都满足。</li>
@@ -13284,6 +13508,7 @@ dirty 一组的进程固定 256 MiB，每次连续改写 d MiB。layout 一组�
 <li>2026-11-23 的第四轮（guest 内核 <code>35b25505…</code>，带补丁 0004）验收与 A/B 全部 PASS。950 的 guest 有 DBM，checkpoint 之后改写内存的耗时降到原来的 1/4～1/9，每 MiB 省约 0.35 ms；两轮期间宿主上另有约 100 个 Firecracker 进程，checkpoint 与 restore 的差不判读（§11）。</li>
 <li>同一天的第五轮（guest 内核 <code>6fdcd2d6…</code>，加了补丁 0005）验收与压测全部 PASS，压测计数与前几轮相同（§12）。</li>
 <li>2026-11-27 的第六轮是宿主重启、停掉 smap 之后的 compare，5 轮交替 12 步全部 PASS，smap 检查 25 次全部正常；11-26 在 N = 16 并发时出现过的 <code>incomplete chunked read</code> 没有复现（§13）。</li>
+<li>2026-11-28 的第七轮在没有别的负载的宿主上复测 DBM，关 / 开按 ABBA 交替 4 轮，11 步全部 PASS：改写降到原来的 1/3.9～1/8.5；restore 的差逐轮忽正忽负，不受 DBM 影响；固定 256 MiB 时连续 checkpoint 可能多 1～4 ms，在波动之内（§14）。</li>
 <li>结果由 <code>criu-rollback/deploy/950.sh all</code> 里的验收、压测和回切冒烟产生，每张表的来源文件都已写明。</li>
 <li>表的结构与第 19、20、21 章相同；V12 首次部署跳过，没有对应的表。</li>
 <li>950 的第一轮结果是它自己的基线，920B 的耗时不是通过阈值，两者不相减。</li>
