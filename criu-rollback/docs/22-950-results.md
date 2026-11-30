@@ -1,6 +1,6 @@
 # 22 · 950 结果
 
-> **状态：六轮已填（2026-11-17、11-18、11-23 两轮、11-27）。** 第一轮是 `criu-rollback/deploy/950.sh all`，13 步全部 PASS（§0～§7），各表由同一轮结果目录经 `bash criu-rollback/deploy/950.sh report handbook` 取数填写，“串口关键词命中”一行是事后用新版取数脚本补取的（正则与 `analyze_stress.py` 相同）。第二轮是同一天 `test950.sh standard` 里的进程级验收与压测，全部 PASS（§9）。第三轮是 2026-11-18 重新部署后 `test950.sh` extended、native、compare 三档里的进程级各步，全部 PASS（§10）。第四轮是 2026-11-23 的 `test950.sh dbm`：换上带补丁 0004 的 guest 内核之后的验收与 soft-dirty 开关 A/B，全部 PASS（§11）。第五轮是同一天换上带补丁 0005 的 guest 内核之后的 `test950.sh standard --stack criu`，全部 PASS（§12）。第六轮是 2026-11-27 宿主重启、停掉 smap 之后的 `test950.sh compare --rounds 5`，12 步全部 PASS（§13）。原始文件留在 950 上。这是填写 950 结果的唯一位置。
+> **状态：八轮已填（2026-11-17、11-18、11-23 两轮、11-27、11-28、11-30）。** 第一轮是 `criu-rollback/deploy/950.sh all`，13 步全部 PASS（§0～§7），各表由同一轮结果目录经 `bash criu-rollback/deploy/950.sh report handbook` 取数填写，“串口关键词命中”一行是事后用新版取数脚本补取的（正则与 `analyze_stress.py` 相同）。第二轮是同一天 `test950.sh standard` 里的进程级验收与压测，全部 PASS（§9）。第三轮是 2026-11-18 重新部署后 `test950.sh` extended、native、compare 三档里的进程级各步，全部 PASS（§10）。第四轮是 2026-11-23 的 `test950.sh dbm`：换上带补丁 0004 的 guest 内核之后的验收与 soft-dirty 开关 A/B，全部 PASS（§11）。第五轮是同一天换上带补丁 0005 的 guest 内核之后的 `test950.sh standard --stack criu`，全部 PASS（§12）。第六轮是 2026-11-27 宿主重启、停掉 smap 之后的 `test950.sh compare --rounds 5`，12 步全部 PASS（§13）。第七轮是 2026-11-28 的 DBM 交替复测，11 步全部 PASS（§14）。第八轮是 2026-11-30 换上修过 `TUNSETOFFLOAD` 的沙箱级 Firecracker 之后的 compare，12 步全部 PASS（§15）。原始文件留在 950 上。这是填写 950 结果的唯一位置。
 
 ## 本章目标
 
@@ -525,7 +525,7 @@ e2b-infra `26300e3` 起，部署包里进程级的 guest 内核再换一版：�
 | smap 检查 | 25 次，全部正常；本次开机迁出请求 0 次，内核迁移记录 0 行 |
 
 - **conc N = 16 没有复现报错。** 11-26 那一轮（宿主处在 smap 崩溃期）进程级 `compare-r3` 在 16 个沙箱并发时报过一次 `incomplete chunked read`；这一轮 5 轮共 400 次并发测量都成功。排查记录在工作区 `950-conc16-incomplete-chunked-read-分析-20261127.md`。e2b-infra `e6c6571` 起 compare 脚本在失败时会记下沙箱 id、正在做的调用和完整回溯，这一轮用的是之前的脚本。
-- **数据去向。** 对外分档表与逐档解释在 [24](24-vs-sandbox-level.md) §4.3，dirty / size / file / conc 组在 [24](24-vs-sandbox-level.md) §5.3。
+- **数据去向。** 这一轮的数据原先在 [24](24-vs-sandbox-level.md) §4.3、§5.3，2026-11-30 起那两节换成第八轮（§15）；两轮的差别见 [24](24-vs-sandbox-level.md) §4.3 表后。原始输出仍在下面的工作区目录。
 - **进程级每轮比 11-24 那一轮快约 2 分钟。** 11-24 每轮约 9 分 25 秒，这一轮约 7 分 35 秒；沙箱级每轮基本不变。两轮的宿主条件不同，本章不归因。
 
 原始终端输出存于工作区 `rollback-reports/950-test950-20261127/`。
@@ -589,13 +589,36 @@ e2b-infra `26300e3` 起，部署包里进程级的 guest 内核再换一版：�
 | layout d=64 | +4.6 / −13.6 / −1.5 / +14.4 | +0.4 / −11.7 / −0.2 / +8.0 |
 | layout d=256 | +15.7 / −5.9 / −13.7 / +0.6 | +9.9 / −1.7 / +0.0 / +8.3 |
 
-- **改写降到原来的 1/3.9～1/8.5，所有测点、每一轮方向都相同。** 与第四轮和第一次一致。
+- **改写降到原来的 1/3.7～1/8.5，所有测点、每一轮方向都相同。** 与第四轮和第一次一致。
 - **restore 不受 DBM 影响。** 固定 256 MiB 的各档合并差值从第一次的 +1.7～+18.8 ms 缩到 +0.5～+6.3 ms，约为 95 ms 的 1%～7%。逐轮差值忽正忽负，单轮波动可达 ±30 ms，9 档里只有 dirty d=64 四轮同号。第一次的大差值主要来自先后顺序。
   原理上也是这样：DBM 只改变 checkpoint 之后负载第一次写页时缺不缺页，CRIU 写出和读回的页数不变。
 - **连续 checkpoint 在固定 256 MiB 时可能多 1～4 ms。** dirty d=0、d=16、d=128 三档四轮都是开的一侧慢 0.4～7.3 ms，其余各档两个方向都有；mix 组两个方向都有。这个幅度在单轮波动之内，不算回归。
 - **结论不变：** DBM 省的是负载在 checkpoint 之后改写内存的时间，checkpoint 与 restore 本身的耗时不变（[17](17-cost-model.md) §7）。
 
 原始终端输出存于工作区 `rollback-reports/950-dbm-20261128/`（第一次）和 `rollback-reports/950-dbm-ab-20261128/`（第二次）。
+
+---
+
+## 15. 第八轮：修复 TUNSETOFFLOAD 之后的 compare（2026-11-30）
+
+第六轮里沙箱级 restore 在 0～64 MiB 档的 p99 是 81～109 ms。2026-11-28 查明是 Firecracker 回滚恢复 tap 设备时每次都下发 `TUNSETOFFLOAD`，要等宿主的 `rtnl_lock`，而测试刚清完 netns、orchestrator 正在补网络槽位时这把锁很忙；修法是 offload 标志没变时不再下发（沙箱级手册[第 28 章 §16](../../rollback/docs/28-troubleshooting.md#16-宿主增删网络命名空间时-restore-变慢)）。这一轮在 950 上按 e2b-infra `f9f963d` 重打 RPM、重新部署之后再跑 compare。
+
+| 项 | 值 |
+|---|---|
+| 仓库提交 | e2b-infra `f9f963d`（950 上工作区里多出来的仍是用 LFS 拉下来的包） |
+| 命令 | `bash test950.sh compare --rounds 5 --new` |
+| 被测文件 | 进程级：orchestrator `fbe72d14…`，gsd `8bc5dc49…`，guest 内核 `6fdcd2d6…`；沙箱级：orchestrator `3a140cc5…`；两侧共用的 Firecracker v1.13.1 换成 `ad30a141…`（第六轮是 `18f3faa7…`）；宿主内核 `6.6.0-159.4.3.154.oe2403sp4.aarch64` |
+| 宿主条件 | 与第六轮相同：透明大页 `never`、`kernel.numa_balancing=0`、`compaction_proactiveness=0`，`ubturbo` inactive，没有 smap 模块。11-28 22:45 宿主崩溃过一次（kdump 记录为 hard lockup，当时别人加载了 smap 模块），11-30 上午别人又跑过 smap 迁移实验，所以开测前重启宿主，本次开机迁移记录 0 行。开跑时宿主上有 AgentENV 开机自启的 2 个空闲 Firecracker |
+| 结果目录 | `test950/results/20261130-121718-compare/` |
+| 时间 | 12:17～13:57，共 100 分钟：沙箱级每轮约 5 分钟，进程级每轮约 11 分钟（第六轮约 7 分 35 秒，见下），每步前回收网络命名空间约 1 分 10 秒 |
+| 判定 | 12 步全部 **PASS**；进程级每轮测量 900 次、沙箱级 746 次，失败 0 |
+| smap 检查 | 25 次，全部正常；本次开机迁出请求 0 次，内核迁移记录 0 行 |
+
+- **沙箱级 restore 的 p99 降下来了。** 0～64 MiB 四档从 88.3、80.8、108.6、106.6 ms 降到 23.0、33.7、40.9、53.4 ms；并发 N = 8 的 restore p99 从 554.4 降到 119.1 ms。详见 [24](24-vs-sandbox-level.md) §4.3、§5.3。
+- **其余数字与第六轮基本一致。** 各列 p50 相差多在 3 ms 以内，进程级各测点的 checkpoint、restore 没有可归因的变化。
+- **进程级每轮慢了约 3 分半，但不在测量里。** 第 3 轮日志里每个测点各批之间的间隔都长了 2～3 秒，没有集中在某一步；表里的 checkpoint、restore、pause、resume 都没有变慢。原生 resume 的“起 Firecracker 到 API 可用”从 34～41 ms 变成 43 ms，是换了 Firecracker 二进制之后唯一能看到的变化。多出的时间在测量之外（建沙箱、删沙箱），没有再查。
+
+原始终端输出存于工作区 `rollback-reports/950-test950-20261130/`。
 
 ---
 
@@ -608,7 +631,8 @@ e2b-infra `26300e3` 起，部署包里进程级的 guest 内核再换一版：�
 - 2026-11-23 的第四轮（guest 内核 `35b25505…`，带补丁 0004）验收与 A/B 全部 PASS。950 的 guest 有 DBM，checkpoint 之后改写内存的耗时降到原来的 1/4～1/9，每 MiB 省约 0.35 ms；两轮期间宿主上另有约 100 个 Firecracker 进程，checkpoint 与 restore 的差不判读（§11）。
 - 同一天的第五轮（guest 内核 `6fdcd2d6…`，加了补丁 0005）验收与压测全部 PASS，压测计数与前几轮相同（§12）。
 - 2026-11-27 的第六轮是宿主重启、停掉 smap 之后的 compare，5 轮交替 12 步全部 PASS，smap 检查 25 次全部正常；11-26 在 N = 16 并发时出现过的 `incomplete chunked read` 没有复现（§13）。
-- 2026-11-28 的第七轮在没有别的负载的宿主上复测 DBM，关 / 开按 ABBA 交替 4 轮，11 步全部 PASS：改写降到原来的 1/3.9～1/8.5；restore 的差逐轮忽正忽负，不受 DBM 影响；固定 256 MiB 时连续 checkpoint 可能多 1～4 ms，在波动之内（§14）。
+- 2026-11-28 的第七轮在没有别的负载的宿主上复测 DBM，关 / 开按 ABBA 交替 4 轮，11 步全部 PASS：改写降到原来的 1/3.7～1/8.5；restore 的差逐轮忽正忽负，不受 DBM 影响；固定 256 MiB 时连续 checkpoint 可能多 1～4 ms，在波动之内（§14）。
+- 2026-11-30 的第八轮换上修过 `TUNSETOFFLOAD` 的 Firecracker 之后重跑 compare，12 步全部 PASS：沙箱级 restore 在 0～64 MiB 档的 p99 从 81～109 ms 降到 23～53 ms，其余数字与第六轮基本一致（§15）。
 - 结果由 `criu-rollback/deploy/950.sh all` 里的验收、压测和回切冒烟产生，每张表的来源文件都已写明。
 - 表的结构与第 19、20、21 章相同；V12 首次部署跳过，没有对应的表。
 - 950 的第一轮结果是它自己的基线，920B 的耗时不是通过阈值，两者不相减。

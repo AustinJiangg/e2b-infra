@@ -276,6 +276,18 @@ docker logs --since 60s "$c" 2>&1 | grep -c 'invalid host'
 **怎么处置**：部署包 2026-11-28 起的 Firecracker（sha256 `ad30a141…6aad`）在标志不变时不再调这个 ioctl，正常情况下不再撞这把锁。
 用旧版时，性能测试在清理 netns、重启 orchestrator 之后先等槽位池建完（netns 数稳定）再开测。修改后增删 netns 时 restore p99 仍比安静时高约 9 ms，不在 `fc_devices` 里，原因没有追。
 
+950 上换上修改后的 Firecracker 再跑同一套 compare（2026-11-30，`test950/results/20261130-121718-compare/`，5 轮交替、每格 n = 100），沙箱级 restore 的 p99：
+
+| 档（总改动 MiB） | 2026-11-27（修改前）p50 / p99 | 2026-11-30（修改后）p50 / p99 |
+|---:|---:|---:|
+| 0 | 19.0 / 88.3 | 17.0 / 23.0 |
+| 16 | 27.2 / 80.8 | 26.4 / 33.7 |
+| 32 | 32.6 / 108.6 | 31.9 / 40.9 |
+| 64 | 44.3 / 106.6 | 42.5 / 53.4 |
+| 并发 N = 8（64 MiB 进程改 16 MiB） | 36.5 / 554.4 | 33.7 / 119.1 |
+
+8 个沙箱同时 restore 时，各自的 `TUNSETOFFLOAD` 也在抢同一把锁，所以并发组的 p99 一起降了下来。N = 16 的 p99（197.1 → 242.1 ms）没有改善，原因未查。两轮的宿主条件相同（透明大页 never、`numa_balancing=0`、没有 smap）。
+
 ## 本章要点
 
 - 先看能力文件或能力行，再看 `timings_ms` 分段，最后才看别的。分段缺哪个键，说明失败停在哪一步。
@@ -283,4 +295,4 @@ docker logs --since 60s "$c" 2>&1 | grep -c 'invalid host'
 - restore 变慢先分清是回滚量变大（工作量）、视图块数增长、conntrack 清扫，还是 GC 停顿，各有对应的键。
 - 宿主表清扫的代价跟整张宿主 conntrack 表走，不跟沙箱条目走。
 - orchestrator 每重启一次漏约一池网络槽位，做性能测试前先数 netns。
-- `fc_devices` 偶尔几十毫秒，是 tap ioctl 在等 `rtnl_lock`（宿主在增删 netns）；2026-11-28 起的 Firecracker 在标志不变时不再调它。
+- `fc_devices` 偶尔几十毫秒，是 tap ioctl 在等 `rtnl_lock`（宿主在增删 netns）；2026-11-28 起的 Firecracker 在标志不变时不再调它，950 上 0～64 MiB 档 restore p99 从 81～109 ms 降到 23～53 ms。
