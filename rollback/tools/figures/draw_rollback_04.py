@@ -1,4 +1,4 @@
-"""第 04 章配图：架构全图（01 章用它的简版）、checkpoint 时序、restore 时序、三个时钟。
+"""第 4 章配图：架构全图（01 章用它的简版）、checkpoint 时序、restore 时序、三个时钟。
 
 运行：python3 draw_rollback_04.py
 本文件里的几个小工具（面板、折线箭头、色块图例）也被 draw_rollback_01.py、draw_rollback_02.py 引用。
@@ -493,7 +493,7 @@ def fig_clocks():
                  ["pause", "save_live_bitmap", "materialize", "fc_rollback", "reset_view", "conntrack", "resume"],
                  ["wait_envd"],
                  fc=("fc_rollback", ["fc_validate", "fc_memory", "fc_vcpus", "fc_gic", "fc_devices"]))
-    d.footer("注：键默认单位是毫秒，以 _mb 结尾的是 MB，以 _count 结尾的是计数；全部键的定义见第 27 章。"
+    d.footer("注：键默认单位是毫秒，以 _mb 结尾的是 MB，以 _count 结尾的是计数；全部键的定义见第 52 章。"
              "排查时先看哪个时钟异常，就知道该往哪一层找。")
     d.save(out("rollback", "04-4-三个时钟"))
 

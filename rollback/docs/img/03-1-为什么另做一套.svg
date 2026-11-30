@@ -70,5 +70,5 @@
 <text x="542.5" y="898.5" font-size="15" fill="#2C2C2A" text-anchor="middle">快照仍在持久化存储里</text>
 <text x="1209.5" y="898.5" font-size="15" fill="#A32D2D" font-weight="600" text-anchor="middle">checkpoint 全部失效</text>
 <line x1="48" y1="972.5" x2="1552" y2="972.5" stroke="#E5E3DB" stroke-width="1"/>
-<text x="48.0" y="998.5" font-size="13" fill="#888780" text-anchor="start">注：ARM 适配基线上原生的脏页判据退化（读也算脏），已在第 14、15 章单独修复；修复后上面两条代价不变，因为它们来自停沙箱、重建进程、换回工作集的语义，与判据是否精确无关。恢复的逐步对比见图 09-1，两条路径怎么交替使用见图 15-1。</text>
+<text x="48.0" y="998.5" font-size="13" fill="#888780" text-anchor="start">注：ARM 适配基线上原生的脏页判据退化（读也算脏），已在第 30、31 章单独修复；修复后上面两条代价不变，因为它们来自停沙箱、重建进程、换回工作集的语义，与判据是否精确无关。恢复的逐步对比见图 09-1，两条路径怎么交替使用见图 31-1。</text>
 </svg>

@@ -91,7 +91,7 @@ sealed, _ := o.overlay.Seal(newCache)                                   // ③ �
 
 ### 2.3 为什么先暂停，再做同步
 
-对设备 `fsync` 让内核把这个块设备上缓冲的写全部推下去，经 NBD dispatcher 落进写层的 mmap。NBD 设备没有声明支持刷盘命令，`fsync` 就是"把脏页作为 NBD 写请求全部发下去并等应答"；dispatcher 在 `WriteAt` 成功之后才应答，所以 `fsync` 返回时数据已在写层里（[第 30 章 §2.2](30-status-and-directions.md#22-读代码发现的待验证项)）。
+对设备 `fsync` 让内核把这个块设备上缓冲的写全部推下去，经 NBD dispatcher 落进写层的 mmap。NBD 设备没有声明支持刷盘命令，`fsync` 就是"把脏页作为 NBD 写请求全部发下去并等应答"；dispatcher 在 `WriteAt` 成功之后才应答，所以 `fsync` 返回时数据已在写层里（[第 60 章 §2.2](60-status-and-directions.md#22-读代码发现的待验证项)）。
 
 - 它**保证**：内核块层已经接受的每一个写，都到了写层里；
 - 它**不保证**：guest 停止产生新的写。
@@ -99,9 +99,9 @@ sealed, _ := o.overlay.Seal(newCache)                                   // ③ �
 所以调用契约里明确写着**虚机必须已经暂停**：刷屏障处理内核块层已接受、尚未下发的写，暂停处理 guest 之后还要发出的写，两者缺一不可。
 `SealLayer` 与 `ResetView` 的注释都以这个前置条件开头 —— 它是调用方的责任，不是这个函数能自己保证的事。
 
-**封层保留宿主页缓存，换视图丢掉。** 宿主内核为 `/dev/nbdX` 缓存着 guest 读写过的块。封层只改变一个块存放在哪个文件里，不改变磁盘读出来的内容：Overlay 先读新的空写层，再读刚封存的那一层，所以缓存里的每一页仍等于经 NBD 读出来的内容，留着是对的。restore 的 `ResetView` 换掉整个视图，内容变了，它照旧先做 `ioctl(BLKFLSBUF)`（写回并作废这个设备的全部页缓存）再 `fsync`；关闭沙箱时也一样。2026-11-24 之前封层也做 `BLKFLSBUF`，在 920B 上每次有写盘的 checkpoint 要在暂停窗口里多花 10～13 ms（约 0.17 ms / 缓存 MiB），guest 下一次读这些块还要重新经 NBD 取；改成只 `fsync` 后 `seal` 约 0.3 ms，数据见 [第 18 章 §5.4](18-950-performance.md#54-写文件的代价由什么决定)。`CHECKPOINT_SEAL_DROP_CACHE=true` 恢复旧行为（[第 26 章](26-configuration-and-capacity.md)）。
+**封层保留宿主页缓存，换视图丢掉。** 宿主内核为 `/dev/nbdX` 缓存着 guest 读写过的块。封层只改变一个块存放在哪个文件里，不改变磁盘读出来的内容：Overlay 先读新的空写层，再读刚封存的那一层，所以缓存里的每一页仍等于经 NBD 读出来的内容，留着是对的。restore 的 `ResetView` 换掉整个视图，内容变了，它照旧先做 `ioctl(BLKFLSBUF)`（写回并作废这个设备的全部页缓存）再 `fsync`；关闭沙箱时也一样。2026-11-24 之前封层也做 `BLKFLSBUF`，在 920B 上每次有写盘的 checkpoint 要在暂停窗口里多花 10～13 ms（约 0.17 ms / 缓存 MiB），guest 下一次读这些块还要重新经 NBD 取；改成只 `fsync` 后 `seal` 约 0.3 ms，数据见 [第 39 章 §5.4](39-950-performance.md#54-写文件的代价由什么决定)。`CHECKPOINT_SEAL_DROP_CACHE=true` 恢复旧行为（[第 51 章](51-configuration-and-capacity.md)）。
 
-**留下的缓存在恢复运行之后作废。** 只是不在封层时丢，这份缓存就留到下一次 restore：`ResetView` 的 `BLKFLSBUF` 要把它们一页页作废，代价原样搬进了 restore 的暂停窗口。920B 上写 64 MiB 文件并 `fsync` 后，restore 从 36.7 ms 变成 51.0 ms，其中 `reset_view` 17 ms；950 上同样的测点 40.5 → 59.7 ms，不写文件的测点不变。所以 checkpoint 恢复虚机之后，orchestrator 另起一个 goroutine 对设备做一次 `BLKFLSBUF`（`NBDProvider.DropCacheInBackground`），这时 guest 已经在运行。这样做是安全的：`BLKFLSBUF` 先写回脏页，只丢没有人持有的干净页，丢掉的页下次经 NBD 从层栈读回，内容不变。下一次 `SealLayer`、`ResetView` 和关闭沙箱都先等它做完；关闭必须等，卸载之后同一个 `/dev/nbdX` 可能已经分给别的沙箱。`SealLayer` 真等了的话，记一段 `seal_wait_cache_drop`。920B 上 checkpoint 冻结窗口 14.0 ms、restore 38.2 ms，两头都没有这笔开销（[第 18 章 §5.4](18-950-performance.md#54-写文件的代价由什么决定)）。开关 `CHECKPOINT_BACKGROUND_DROP_CACHE`，默认开。
+**留下的缓存在恢复运行之后作废。** 只是不在封层时丢，这份缓存就留到下一次 restore：`ResetView` 的 `BLKFLSBUF` 要把它们一页页作废，代价原样搬进了 restore 的暂停窗口。920B 上写 64 MiB 文件并 `fsync` 后，restore 从 36.7 ms 变成 51.0 ms，其中 `reset_view` 17 ms；950 上同样的测点 40.5 → 59.7 ms，不写文件的测点不变。所以 checkpoint 恢复虚机之后，orchestrator 另起一个 goroutine 对设备做一次 `BLKFLSBUF`（`NBDProvider.DropCacheInBackground`），这时 guest 已经在运行。这样做是安全的：`BLKFLSBUF` 先写回脏页，只丢没有人持有的干净页，丢掉的页下次经 NBD 从层栈读回，内容不变。下一次 `SealLayer`、`ResetView` 和关闭沙箱都先等它做完；关闭必须等，卸载之后同一个 `/dev/nbdX` 可能已经分给别的沙箱。`SealLayer` 真等了的话，记一段 `seal_wait_cache_drop`。920B 上 checkpoint 冻结窗口 14.0 ms、restore 38.2 ms，两头都没有这笔开销（[第 39 章 §5.4](39-950-performance.md#54-写文件的代价由什么决定)）。开关 `CHECKPOINT_BACKGROUND_DROP_CACHE`，默认开。
 
 ### 2.4 代码怎样接替活写层
 
@@ -381,7 +381,7 @@ guest 里的 ext4 在截断重写小文件时往往**分配新块**而不是复�
 
 这不等于没有同步操作：封存前仍有 NBD 同步屏障；也不表示 checkpoint 能承受 host 崩溃。当前 checkpoint 的管理记录在 orchestrator 进程内存中，不能仅靠 msync 获得进程重启后的恢复能力，生命周期边界见[第 12 章](12-state-and-lifecycle.md)。
 
-源码注释（`rootfs/nbd.go:177`）记录过额外同步约每脏 MB 0.49 ms 的成本，但未注明平台和负载，只能作量级参考。去掉额外 msync，减少了等待数据写回的时间，**不能据此声称整个磁盘 checkpoint 是 O(1)**：封存时还要登记本层块，首次建立归属索引涉及磁盘块数，块清单和 header 的生成、序列化也有成本。实际耗时应分阶段测量，见[第 20 章](20-920b-performance.md)。host 内核仍会按自身策略写回脏页。
+源码注释（`rootfs/nbd.go:177`）记录过额外同步约每脏 MB 0.49 ms 的成本，但未注明平台和负载，只能作量级参考。去掉额外 msync，减少了等待数据写回的时间，**不能据此声称整个磁盘 checkpoint 是 O(1)**：封存时还要登记本层块，首次建立归属索引涉及磁盘块数，块清单和 header 的生成、序列化也有成本。实际耗时应分阶段测量，见[第 36 章](36-920b-performance.md)。host 内核仍会按自身策略写回脏页。
 
 ## 8. 异常处理：实际层栈与管理记录必须一致
 
@@ -399,13 +399,13 @@ header 写不出来、封存层没能进 store 等发生在 `AppendLayer` 之外
 
 污染由一次成功的 restore 清除：`SetRootfsToEntry`（:276）用该条目自己的 header 重建当前管理记录，此时账本与栈重新对齐。
 那些进了活栈却没进账本的层记在 `rootfsState.unrecorded`（:47），它们不在任何视图里、不被计数，等下一次 restore 替换活栈时回收；没有 restore 就随沙箱走。
-污染对调用方意味着什么（先 restore 一个已有的 checkpoint）见 [第 24 章](24-api-semantics.md)。
+污染对调用方意味着什么（先 restore 一个已有的 checkpoint）见 [第 47 章](47-api-semantics.md)。
 
 ## 9. 与原生 pause 的区别：导出后不继续使用原 Overlay
 
 前面讲的沙箱级 checkpoint 要求恢复运行后继续写，因此采用“封存旧层 + 新活写层”。原生 pause 会结束当前沙箱运行，可以摘出全部层再生成紧凑导出文件。这是两种不同用途，不能把原生导出直接当作不停用原 Overlay 的封存操作。
 
-原生 pause 走 `NBDProvider.ExportDiff`（`rootfs/nbd.go:72`，逐步拆解见 [第 13 章 §4](13-native-snapshot.md#4-磁盘增量)）：摘出写层（`Overlay.EjectLayers`，
+原生 pause 走 `NBDProvider.ExportDiff`（`rootfs/nbd.go:72`，逐步拆解见 [第 29 章 §4](29-native-snapshot.md#4-磁盘增量)）：摘出写层（`Overlay.EjectLayers`，
 Overlay 就此作废）→ 停沙箱、等 NBD 设备释放 → 全零块只记 empty 位、非零块紧凑追加进 diff → 关闭写层。
 
 产物是一个**紧凑**的 diff 文件：块在文件里按顺序排列，与它在设备上的位置无关，所以要一张映射把设备偏移翻译成存储偏移。
@@ -413,7 +413,7 @@ Overlay 就此作废）→ 停沙箱、等 NBD 设备释放 → 全零块只记 
 
 沙箱打过 checkpoint 之后，写层已经被封存过多次，当前写层只含最近一次之后的写。所以 `EjectLayers`（`block/overlay.go:96`）交出**全部**层
 （封存层自底向上，再加当前写层），`ExportLayersToDiff`（`block/cache.go:181`）按"最上层有就取最上层"把整个栈压平导出，
-与沙箱自己读到的内容一致。内存那一半在同一场景下的正确性前提见 [第 14 章 §9](14-native-precise-increment.md#9-与-checkpoint-叠加累积位图)，两半合起来见 [第 15 章 §7](15-native-cooperation-and-cost.md#7-checkpoint-之后做原生-pause-的正确性前提)。
+与沙箱自己读到的内容一致。内存那一半在同一场景下的正确性前提见 [第 30 章 §9](30-native-precise-increment.md#9-与-checkpoint-叠加累积位图)，两半合起来见 [第 31 章 §7](31-native-cooperation-and-cost.md#7-checkpoint-之后做原生-pause-的正确性前提)。
 
 ### 9.1 两种路径对比
 

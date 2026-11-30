@@ -1,4 +1,4 @@
-"""第 15 章配图：15-1 活体原地与自足重建的逐项对比；
+"""第 31 章配图：15-1 活体原地与自足重建的逐项对比；
 15-2 一个沙箱生命周期里 checkpoint / restore 与原生 pause / resume 怎样交替。"""
 from common import *  # noqa: F401,F403
 from diagram_kit import RAMPS, INK, SUB, MUTED, wrap, text_w
@@ -46,7 +46,7 @@ def fig1():
     d.callout("要让 checkpoint 脱离活沙箱，需补齐全量产物、压平磁盘层、从文件重建账本、恢复改成新建进程；"
               "补齐之后就是原生 snapshot，沿途丢掉的正是本方案的全部收益（第 12 章 §15）", "gray")
     d.footer("注：D = 本次改动量，R = 回退跨度，W = 工作集（§3.2 成本模型）。完整的机制对比见 §3.1 表。")
-    d.save(out("rollback", "15-1-活体原地与自足重建"))
+    d.save(out("rollback", "31-1-活体原地与自足重建"))
 
 
 def fig2():
@@ -132,7 +132,7 @@ def fig2():
 
     d.footer("注：方向是单向的：checkpoint / restore → 原生 pause 可以；原生 pause / resume 之后，旧的 checkpoint 作废。"
              "SDK 的 create_snapshot()（原生 Checkpoint RPC）同样换一代。")
-    d.save(out("rollback", "15-2-一个沙箱生命周期里的交替"))
+    d.save(out("rollback", "31-2-一个沙箱生命周期里的交替"))
 
 
 if __name__ == "__main__":

@@ -142,7 +142,7 @@ def check_stress(directory):
         require(not data["dmesg_new_hits"], "dmesg 新报错")
         # append 组 1000 轮会把根盘写满：6 个 worker 是 restore 管不到的 root 进程，一直追加，盘满后
         # checkpoint 和 restore 都只能安全拒绝（resource_exhausted，nothing was changed），worker 报
-        # ENOSPC。这一组按容量耗尽判：只允许这些安全失败（进程级手册第 16 章 L-19）。
+        # ENOSPC。这一组按容量耗尽判：只允许这些安全失败（手册第 27 章 L-19）。
         capacity = directory.name == "append"
         worker_ok = ("ENOENT", "ESTALE", "ENOSPC") if capacity else ("ENOENT", "ESTALE")
         gsd_ok = ("create:resource_exhausted", "restore:resource_exhausted") if capacity else ("create:resource_exhausted",)
@@ -169,7 +169,7 @@ def check_console(directory):
     require(not re.search(bad, console.read_text(errors="replace"), re.I), "串口存在内核错误")
 
 
-# 手册第 18 章 §5.1 的分组：组名只是约定，脚本只认 --workers 与 --ops
+# 手册第 33 章 §5.1 的分组：组名只是约定，脚本只认 --workers 与 --ops
 OPS_GROUPS = {
     "all": ["--workers", "6"],
     "readonly": ["--workers", "6", "--ops", "stat,read,lsroot,lsdeep,scandir,relcat,rells"],
@@ -263,7 +263,7 @@ try:
         keep_going(stress_group, "enospc", "stress_overlay_ckpt.py", "enospc", 1, [])
         # 多棵树、删文件密集两个脚本删得少，checkpoint 不封顶：200 轮在容量以内（看稳定性，多种子），
         # 1000 轮会把 guest 内存或根盘用满（看容量耗尽时是否仍安全失败：不触发 OOM 杀用户进程、
-        # restore 不报 data_loss）。2026-11-17 在 920B 上 1000 轮两组都未通过，见手册第 23 章缺口表
+        # restore 不报 data_loss）。2026-11-17 在 920B 上 1000 轮两组都未通过，见手册第 43 章缺口表
         for seed in range(1, 4):
             keep_going(stress_group, "multitree-seed%d" % seed, "stress_multitree.py", "multitree", 200,
                        ["--seed", str(seed)])
@@ -275,7 +275,7 @@ try:
             for name in ("all", "noworkers"):
                 keep_going(stress_group, "%s-seed%d" % (name, seed), "stress_overlay_ckpt.py", "stress", 300,
                            OPS_GROUPS[name] + ["--seed", str(seed)])
-        # checkpoint → pause → resume → restore（手册第 16 章 T-09）与其他原生操作的组合
+        # checkpoint → pause → resume → restore（手册第 27 章 T-09）与其他原生操作的组合
         # 兼容矩阵只读环境变量里的凭据，这里用进程级脚本的 e2b_env 取一份传给它
         sys.path.insert(0, str(SCRIPTS))
         from e2b_env import load_e2b_env

@@ -1,7 +1,7 @@
 # `criu-rollback/scripts/` —— 进程级 checkpoint / restore 的测试脚本
 
-手册 [18 章](../docs/18-testing-and-debug-kernel.md)（每个脚本测什么、判据怎么设计的）与
-[30 章](../docs/30-acceptance-runbook.md)（上机验收的顺序、确切命令、期望末行）讲的就是这里的脚本。
+手册 [33 章](../../rollback/docs/33-testing-and-debug-kernel.md)（每个脚本测什么、判据怎么设计的）与
+[57 章](../../rollback/docs/57-acceptance-runbook.md)（上机验收的顺序、确切命令、期望末行）讲的就是这里的脚本。
 本页是速查：每个脚本一行，做什么、怎么跑、判据看哪里。
 
 ```
@@ -18,9 +18,9 @@ kernel/             调试内核的 config 与构建说明
 
 ## 前置条件
 
-在宿主机上跑。逐条的核对命令在 [30 章 §1](../docs/30-acceptance-runbook.md)，这里只列要点：
+在宿主机上跑。逐条的核对命令在 [57 章 §1](../../rollback/docs/57-acceptance-runbook.md)，这里只列要点：
 
-1. **进程级栈在运行**：宿主上是带 gsd 注入的 orchestrator，补丁内核与 gsd 二进制在位（[27 章](../docs/27-deployment.md)）。
+1. **进程级栈在运行**：宿主上是带 gsd 注入的 orchestrator，补丁内核与 gsd 二进制在位（[50 章](../../rollback/docs/50-deployment.md)）。
    同一个端口同时只能跑一套栈；机器与别人共用时，起沙箱、切栈之前先打招呼。
 2. **模板 `base-criu`**：在进程级栈下建的、2 vCPU / 2048 MB 的模板，所有脚本的默认模板名都是它。
    模板固化了建模板时的内核、gsd 与 overlay-init，三者换了任何一样都要重建，否则测的还是旧的。
@@ -94,7 +94,7 @@ python build_template.py --alias base-criu --memory 2048 --image <镜像仓库>/
 SDK 返回后 journal 可能尚未可读；采集按 checkpoint ID 和 checkpoint / restore 完成事件匹配，并在计时窗口之外有界重试，仍缺字段则判失败。
 0 档不分配额外负载缓冲区，但仍有 Python 解释器、通信与标记等开销；输出的 RSS 包含这些实际内存。
 这组测试同时改变进程负载大小和改写量，不能用于单独估计固定进程大小下的改动量效应。
-[20 章](../docs/20-920b-performance.md) 还保留 2026-10-08 的结果：固定 192 MiB、连续建链后逐个恢复。
+[37 章](../../rollback/docs/37-criu-920b-performance.md) 还保留 2026-10-08 的结果：固定 192 MiB、连续建链后逐个恢复。
 两种口径的数据不能混合统计，也不能用 2026-10-08 的数值预测分档脚本的结果。失败时退出码非零，`OUT_JSON` 保留已完成的部分结果和错误。
 
 三轮结果汇总（不连接沙箱，失败返回非零）：
@@ -122,7 +122,7 @@ python3 -m unittest discover -s acceptance -p 'test_demo_checkpoint_perf.py' -v
 | 脚本 | 做什么 | 怎么跑 | 判据 | 退出码 |
 |---|---|---|---|---|
 | `run_stress_watch.sh` | 看门狗：后台起压测脚本，日志停滞超过 `STALL` 秒判定 guest 卡死，取串口输出、杀脚本和沙箱 | `bash stress/run_stress_watch.sh <输出目录> <压测脚本的参数…>`；换脚本用 `SCRIPT=<文件名>` | `<输出目录>/RESULT`：`DONE rc=0 …` 正常，`WEDGED …` 卡死 | 透传被看护脚本的；卡死为 2 |
-| `stress_overlay_ckpt.py` | 层切换与并发文件操作：root worker 不停地做文件操作，主循环随机 checkpoint / restore / delete；另有 `enospc` 模式（根盘写满时的行为） | `bash stress/run_stress_watch.sh <输出目录> --template base-criu --mode stress --rounds 300 --workers 6` | 日志末尾的 `判定:` 行与 `stress-summary.json`，按 [18 章 §5.4](../docs/18-testing-and-debug-kernel.md) 的规则判，或交给 `analyze_stress.py` | 不可信 |
+| `stress_overlay_ckpt.py` | 层切换与并发文件操作：root worker 不停地做文件操作，主循环随机 checkpoint / restore / delete；另有 `enospc` 模式（根盘写满时的行为） | `bash stress/run_stress_watch.sh <输出目录> --template base-criu --mode stress --rounds 300 --workers 6` | 日志末尾的 `判定:` 行与 `stress-summary.json`，按 [33 章 §5.4](../../rollback/docs/33-testing-and-debug-kernel.md) 的规则判，或交给 `analyze_stress.py` | 不可信 |
 | `stress_multitree.py` | 三棵用户进程树的自检负载：内存、文件、fd 三者必须回到同一时刻 | `SCRIPT=stress_multitree.py bash stress/run_stress_watch.sh <输出目录> --template base-criu --mode multitree --rounds 200` | `结果 PASS` 行；`multitree-summary.json` 的 `verdict` | 可信 |
 | `stress_delete_dense.py` | 删文件密集：反复删下层文件与目录再重建，每次 restore 后逐条核对文件清单 | `SCRIPT=stress_delete_dense.py bash stress/run_stress_watch.sh <输出目录> --template base-criu --mode deldense --rounds 200` | `结果 PASS` 行；`deldense-summary.json` 的 `verdict` | 可信 |
 | `analyze_stress.py` | 汇总一批压测输出目录并逐组判定（dmesg 新增报错、串口命中、worker errno、心跳、`debug_locks`） | `python stress/analyze_stress.py <各组输出目录的上一级> <目录名前缀> > summary.json` | 每组的 `"PASS": true` | 恒为 0 |
@@ -134,14 +134,14 @@ python3 -m unittest discover -s acceptance -p 'test_demo_checkpoint_perf.py' -v
   并行跑多组或在调试内核上跑时调大）；`PYTHONPATH` 沿用调用者的环境。
 - `fc_console.sh` 依赖本机的部署方式，换机器用 `E2B_INFRA_ENV`（默认 `/opt/e2b-infra/.env`）与 `NOMAD_JOB`（默认 `template-manager-system`）调整。
 - `analyze_stress.py` 按"`<前缀>-*`"找各组目录，所以各组的输出目录要起成 `<前缀>-<组名>` 的样子（例如 `rel-all`、`rel-multitree`）。
-- `stress_overlay_ckpt.py` 完整的八组分法（各组的 `--ops` 写法）在 [18 章 §5.1](../docs/18-testing-and-debug-kernel.md) 的分组表里。
+- `stress_overlay_ckpt.py` 完整的八组分法（各组的 `--ops` 写法）在 [33 章 §5.1](../../rollback/docs/33-testing-and-debug-kernel.md) 的分组表里。
 - `stress_gsd.py` 是最早的连续 restore 冒烟，入库后没有重新上机跑过；日常冒烟用 `verify_gsd.py` 并把次数调大即可。
 - 发布版内核与调试内核上的压测要各跑一遍；调试内核见 [`kernel/README.md`](kernel/README.md)。
 
 ## `probes/` —— 探针
 
 各自起沙箱、造出某个问题需要的最小场景、把状态打印出来。大多没有统一的 PASS / FAIL，输出要对着文件头的说明读；
-每个探针针对的问题在哪一章展开，见 [18 章 §6](../docs/18-testing-and-debug-kernel.md) 的表。
+每个探针针对的问题在哪一章展开，见 [33 章 §6](../../rollback/docs/33-testing-and-debug-kernel.md) 的表。
 
 | 脚本 | 针对的问题 | 怎么跑 |
 |---|---|---|
@@ -165,7 +165,7 @@ python3 -m unittest discover -s acceptance -p 'test_demo_checkpoint_perf.py' -v
 ## `ops/` —— 切栈
 
 `ops/switch-gsd-new920b.sh` 针对新 920B 的部署方式（RPM 部署，orchestrator 由 nomad 的 job `template-manager-system` 拉起、监听 5008）写的，
-换机器要照它的思路改。逐步行为见 [27 章 §4](../docs/27-deployment.md)。
+换机器要照它的思路改。逐步行为见 [50 章 §4](../../rollback/docs/50-deployment.md)。
 
 ```bash
 bash ops/switch-gsd-new920b.sh status   # 只看现状，不改任何东西

@@ -121,4 +121,4 @@ d.callout("这样既不会释放后使用，也不会泄漏；两条论证分别
           "gray")
 d.footer("注：从取到写锁到放开写锁，overlay 上所有读后端状态的操作都在等，这是切换对 guest 里所有进程造成的停顿；"
          "2026-10-08 的确认验证里 overlay_sink_ms、overlay_restore_ms 都不到 1 ms（新 920B，259f1a25c，没有可写打开的大文件）。")
-d.save(out("criu", "07-1-一次换层的三段"))
+d.save(out("criu", "18-1-一次换层的三段"))

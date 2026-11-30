@@ -1,4 +1,4 @@
-"""第 05 章 脏页跟踪与 HDBSS 的配图。
+"""第 5 章 脏页跟踪与 HDBSS 的配图。
 
 05-1 两级地址翻译（替换 §2 开头的 Stage-1 / Stage-2 文本示意），画法参考
      hdbss-dirty-tracking/tools/figures/draw_docs.py 的 d03_1。
@@ -183,7 +183,7 @@ def f05_3():
     d.callout("再叠加原生 Checkpoint RPC 会重建沙箱、工作集要重新缺页换入：两次 snapshot 之间什么都没做，增量下限也约等于整个常驻工作集",
               "coral")
     d.footer("注：本方案不走 uffd 判据，也不需要沙箱内存由 uffd 托管。原生 pause 路径上的这个问题在本书交付的代码里已经修复，"
-             "改法见第 14 章。")
+             "改法见第 30 章。")
     d.save(out("rollback", "05-3-读也算脏"))
 
 

@@ -1,4 +1,4 @@
-"""第 14 章配图：14-1 原生内存增量的三层；14-2 修复前为什么不精确（判据与每代换入）；
+"""第 30 章配图：14-1 原生内存增量的三层；14-2 修复前为什么不精确（判据与每代换入）；
 14-3 2 MiB 归并的地板；14-4 一次 2 MiB 缺页的三级取源。
 
 14-2、14-3 的画法参考 hdbss-dirty-tracking 的 31-1、32-1，内容按本章正文。"""
@@ -44,7 +44,7 @@ def fig1():
     d.callout("① 决定“读算不算脏”，② 和 ③ 决定“最小能存多细”：两件事要分开治", "gray")
     d.footer("注：修复后 ① 换成写跟踪位图（4 KiB），② 的 BlockSize 降到 4 KiB，③ 的硬检查从“相等”放宽为“整除”，"
              "缺页仍按 2 MiB，内容从 4 KiB 映射拼（§8）。")
-    d.save(out("rollback", "14-1-原生内存增量的三层"))
+    d.save(out("rollback", "30-1-原生内存增量的三层"))
 
 
 # ------------------------------------------------------------------ 14-2、14-3 共用的小图元
@@ -194,8 +194,8 @@ def fig2():
     ])
     c.end()
     d.footer("注：两个放大叠在一起才是附录 C“改 12 MiB，导出 148 MiB”的来源。修复前块是 2 MiB（header 的 BlockSize），"
-             "所以图里按块画；块为什么是 2 MiB、只换判据能省多少，见图 14-3。")
-    d.save(out("rollback", "14-2-修复前为什么不精确"))
+             "所以图里按块画；块为什么是 2 MiB、只换判据能省多少，见图 30-3。")
+    d.save(out("rollback", "30-2-修复前为什么不精确"))
 
 
 def fig3():
@@ -284,9 +284,9 @@ def fig3():
     c.end()
     d.callout("本章的做法是第三条路：保留 2 MiB 缺页，header 按 4 KiB 存，缺页时把 512 个 4 KiB 子页从映射链上拼成一整页再填（§5、§7、§8）",
               "teal")
-    d.footer("注：数字取自 rollback/scripts/probes/pb4.py 在 920B 上的结果（§4.1 表“空转”一行，完整见第 20 章）。"
+    d.footer("注：数字取自 rollback/scripts/probes/pb4.py 在 920B 上的结果（§4.1 表“空转”一行，完整见第 36 章）。"
              "约 67 块 = 134 ÷ 2，是正文的估算。")
-    d.save(out("rollback", "14-3-2MiB归并的地板"))
+    d.save(out("rollback", "30-3-2MiB归并的地板"))
 
 
 def fig4():
@@ -321,7 +321,7 @@ def fig4():
     c.end()
     d.footer("注：template.Storage 也补了 SliceContiguous（sandbox/template/storage.go:155），"
              "让 ReadPage 能透过模板存储这一层问到“是否整页同源”。")
-    d.save(out("rollback", "14-4-缺页的三级取源"))
+    d.save(out("rollback", "30-4-缺页的三级取源"))
 
 
 if __name__ == "__main__":

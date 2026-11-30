@@ -1,4 +1,4 @@
-"""进程级手册第 13 章 端到端走查。
+"""手册第 24 章 端到端走查。
 
 13-1 checkpoint 的跨组件时序、13-2 restore 的跨组件时序（两张一起替换 §1 的 Mermaid 时序图）；
 13-3 三棵树 checkpoint 时各棵树的冻结与停止区间（替换 §7.2 的文本示意）。
@@ -163,8 +163,8 @@ def d13_1():
     q.bracket(y_lock, y_resp, d.W - d.M, "total_ms 起", "total_ms 止")
     q.end()
     d.footer("注：total_ms 从拿到操作锁算起，stopped_ms 从第一棵树 dump 完算起。SDK 量到的墙钟时间 = 网络与代理 + 鉴权 + 排队 + total_ms，再加末尾写 state.json 的时间。"
-             "stopped_ms 与 criu_dump_ms、overlay_sink_ms 有重叠，不能相加。各步骤的细节见第 11 章。")
-    d.save(out("criu", "13-1-checkpoint时序"))
+             "stopped_ms 与 criu_dump_ms、overlay_sink_ms 有重叠，不能相加。各步骤的细节见第 22 章。")
+    d.save(out("criu", "24-1-checkpoint时序"))
 
 
 def d13_2():
@@ -194,8 +194,8 @@ def d13_2():
     q.bracket(y_lock, y_resp, d.W - d.M, "total_ms 起", "total_ms 止")
     q.end()
     d.footer("注：total_ms 从拿到操作锁算起。precheck_ms 与 find_pids_ms 在 restore 里的顺序与 checkpoint 相反、内容也不同，不要跨操作比较。"
-             "目标没有进程镜像时，切换文件系统之后就结束，没有 criu restore。各步骤的细节见第 12 章。")
-    d.save(out("criu", "13-2-restore时序"))
+             "目标没有进程镜像时，切换文件系统之后就结束，没有 criu restore。各步骤的细节见第 23 章。")
+    d.save(out("criu", "24-2-restore时序"))
 
 
 # ---------------------------------------------------------------- 13-3 三棵树的冻结区间
@@ -283,7 +283,7 @@ def d13_3():
     d.y = by + 130
     d.footer("注：各段宽度只表示先后，不按比例。2026-10-08 一轮多树测量（新 920B，每棵 64 MiB，首次全量，8 轮中位数，早于最终提交）："
              "三棵树时 criu_dump_ms 138.87、stopped_ms 91.82，差约 47 ms，与单棵全量 dump 的 49.66 ms 相近，差的正是 A 自己的 dump 时间。")
-    d.save(out("criu", "13-3-多树冻结区间"))
+    d.save(out("criu", "24-3-多树冻结区间"))
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""从一轮 950.sh all 的结果目录取出进程级手册第 22 章各表要填的数，打印成便于复制的终端文本。只用标准库。
+"""从一轮 950.sh all 的结果目录取出手册第 41 章各表要填的数，打印成便于复制的终端文本。只用标准库。
 
 用法：950.sh report handbook（最近一轮），或 python3 handbook_extract.py 结果目录。
 只读结果目录里的日志与 JSON，不打印含密钥的文件。每一段标明来源文件，缺文件时写“缺”。
@@ -224,7 +224,7 @@ def smoke(run):
 
 def main(run):
     run = Path(run)
-    print("==== 手册第 22 章取数：%s ====" % run.name)
+    print("==== 手册第 41 章取数：%s ====" % run.name)
     for f in (deployment, acceptance, probe, stress, perf, smoke):
         try:
             f(run)

@@ -9,7 +9,7 @@
 #   bash run.sh special   重启 / 故障注入 / 配额三类（T18、T21 四条、T37 两道闸）：逐条改 nomad job
 #                         的 env 并重启 orchestrator，跑完把 job 恢复原样。必须带 --allow-restart；
 #                         920B 上约 25 分钟（重启 8 次）
-#   bash run.sh idle      空闲之后的 restore（手册第 16 章 §7 的测法，七臂），约 15 分钟
+#   bash run.sh idle      空闲之后的 restore（手册第 32 章 §7 的测法，七臂），约 15 分钟
 #   bash run.sh soak      长跑（--hours N，默认 8）：16 沙箱混合稳态、16 沙箱滚动保留、T36 全规模、
 #                         串行 restore 5000 次，前后对比宿主资源。机器要独占
 #   bash run.sh long      只打印长测清单与命令，不自动跑（soak 档会自动跑其中的大部分）
@@ -868,14 +868,14 @@ PYEOF
 
 # ================================================================ idle
 idle)
-	# 测法同手册第 16 章 §7：空闲 0 / 0.5 / 2 / 5 / 10 s 五臂，加「不拍 cpB」与「guest 忙循环」两组对照
+	# 测法同手册第 32 章 §7：空闲 0 / 0.5 / 2 / 5 / 10 s 五臂，加「不拍 cpB」与「guest 忙循环」两组对照
 	IDLE_ARGS=(); IDLE_TMO=3600
 	if [ "$QUICK" = 1 ]; then
 		say ""
 		say "!! --quick：短试跑，只验证脚本跑得通（三臂各 2 次），数字不能当结论。"
 		IDLE_ARGS=(--arms 0,2,nockpt --reps 2); IDLE_TMO=900
 	fi
-	item "空闲之后的 restore（手册第 16 章 §7 的七臂）" "idle-restore" "$IDLE_TMO" key_idle -- \
+	item "空闲之后的 restore（手册第 32 章 §7 的七臂）" "idle-restore" "$IDLE_TMO" key_idle -- \
 		"$PY" "$CRTEST/bench/idle_restore.py" "${COMMON[@]}" "${IDLE_ARGS[@]}" \
 		--outdir "$OUT" --out "$OUT/idle-restore.json"
 	;;
@@ -924,7 +924,7 @@ soak)
 
 	resources "$OUT/resources-after.txt"
 	say "宿主资源（结束后）：$(tr '\n' ' ' <"$OUT/resources-after.txt")"
-	# 只记录不判：netns 每重启一次会漏一池（手册第 28 章 §9），本档不重启，增量应接近 0
+	# 只记录不判：netns 每重启一次会漏一池（手册第 54 章 §9），本档不重启，增量应接近 0
 	{
 		echo "| 资源 | 开跑前 | 结束后 |"
 		echo "|---|---|---|"

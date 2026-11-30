@@ -1,4 +1,4 @@
-"""进程级手册第 12 章 restore 的实现：12-1 restore 两段式（替换 §2 的文本示意）。"""
+"""手册第 23 章 restore 的实现：12-1 restore 两段式（替换 §2 的文本示意）。"""
 from common import *  # noqa: F401,F403
 from diagram_kit import RAMPS, ARROWS, text_w
 
@@ -59,7 +59,7 @@ def d12_1():
 
     d.footer("注：唯一的例外是 CommitRestore 失败而 killTrees 一个进程都没杀（沙箱本来就没有用户进程）：进程没动、文件系统没切成，"
              "返回普通错误，不进入 degraded。没有进程镜像的目标到 CommitRestore 就结束。")
-    d.save(out("criu", "12-1-restore两段式"))
+    d.save(out("criu", "23-1-restore两段式"))
 
 
 if __name__ == "__main__":

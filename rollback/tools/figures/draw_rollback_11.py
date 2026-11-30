@@ -151,7 +151,7 @@ def fig1():
         links=[None, "flow"])
     c.end()
 
-    d.footer("注：reason 是 restore 失败应答里的字段；调用方如何处理错误、SDK 的超时与重试见第 24 章。"
+    d.footer("注：reason 是 restore 失败应答里的字段；调用方如何处理错误、SDK 的超时与重试见第 47 章。"
              "envd 的 45 s 要明显短于 SDK 通用请求超时 60 s，保证这一档由服务端报告，而不是变成客户端的读超时。")
     d.save(out("rollback", "11-1-restore的四档失败"))
 

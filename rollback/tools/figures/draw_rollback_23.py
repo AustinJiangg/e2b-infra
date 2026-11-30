@@ -1,4 +1,4 @@
-"""第 23 章配图：23-1 SDK 视角的 checkpoint 树。"""
+"""第 45 章配图：23-1 SDK 视角的 checkpoint 树。"""
 from common import *  # noqa: F401,F403
 from diagram_kit import RAMPS, INK, SUB, MUTED, text_w
 
@@ -63,7 +63,7 @@ def fig1():
         d.block(M + i * (cw + gap), d.y, cw, h, t, s, "gray", "outline")
     d.y += h
     d.footer("注：树只属于这一个沙箱的这一代：沙箱销毁、orchestrator 重启、经原生 pause / resume 换代，树都随之作废。")
-    d.save(out("rollback", "23-1-SDK视角的checkpoint树"))
+    d.save(out("rollback", "45-1-SDK视角的checkpoint树"))
 
 
 if __name__ == "__main__":

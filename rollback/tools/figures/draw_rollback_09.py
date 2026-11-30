@@ -1,4 +1,4 @@
-"""第 09 章配图：09-1 冷重建与原地回滚；09-2 九个阶段与失败模型。"""
+"""第 9 章配图：09-1 冷重建与原地回滚；09-2 九个阶段与失败模型。"""
 from common import *  # noqa: F401,F403
 from diagram_kit import RAMPS, INK, SUB, MUTED, wrap, text_w
 

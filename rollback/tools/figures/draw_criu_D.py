@@ -1,4 +1,4 @@
-"""进程级附录 D 的两张图。
+"""进程级附录 E 的两张图。
 
 图 D-1（§3 归因链，讲解图）：节点和连线取自 D-restore-slowness-case.md §3 原 mermaid flowchart，框内的数字取自同附录 §1、§2、§3。
 颜色：灰色 = 现象、方法、观察、假设；purple = 找到的原因（进程级手册的色阶）。
@@ -65,7 +65,7 @@ def fig_d1():
             d.arrow(cx, ya + ha + 4, cx, yb - 6)
     d.y = ry[-1] + rh[-1]
     d.footer("注：数字来自旧 920B（已退役）上初始实现的微基准，口径见本附录开头，不能与正文的判定值比较。")
-    d.save(out("criu", "D-1-restore慢的归因链"))
+    d.save(out("criu", "E-1-restore慢的归因链"))
 
 
 # ---------------------------------------------------------------- 图 D-2
@@ -89,7 +89,7 @@ def fig_d2():
     ]
     gbars(d, G, ("lin", 220), ticks=[0, 50, 100, 150, 200], tick_fmt=lambda t: f"{t:g} ms", note_w=330)
     d.footer("注：初始实现两个沙箱各恢复 4 次，total_ms p50 分别为 196、206 ms。这是旧 920B 同口径微基准，不能与正文 20 章的分档结果相减。")
-    d.save(out("criu", "D-2-restore修复前后"))
+    d.save(out("criu", "E-2-restore修复前后"))
 
 
 if __name__ == "__main__":

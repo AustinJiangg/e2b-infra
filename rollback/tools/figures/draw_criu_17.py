@@ -1,4 +1,4 @@
-"""进程级手册第 17 章代价模型：17-1 成本模型的形状（新增，§1～§3，只画结构，不放数字）。"""
+"""手册第 28 章代价模型：17-1 成本模型的形状（新增，§1～§3，只画结构，不放数字）。"""
 from common import *  # noqa: F401,F403
 from diagram_kit import RAMPS, INK, SUB, MUTED, text_w, wrap
 
@@ -51,7 +51,7 @@ def tree_rows(d, x, w, title, sub, unit, stopped=False):
         d.o.append(f'<path d="M{bx0:.1f} {by - 8:.1f} L{bx0:.1f} {by:.1f} L{bx1:.1f} {by:.1f} '
                    f'L{bx1:.1f} {by - 8:.1f}" fill="none" stroke="{col}" stroke-width="1.6"/>')
         lines = ["树 1 dump 完后一直停到最后一棵 dump 完：",
-                 "stopped_ms ≈ 其余各棵的 dump 时间之和（图 13-3）"]
+                 "stopped_ms ≈ 其余各棵的 dump 时间之和（图 24-3）"]
         for k, t in enumerate(lines):
             d.text(bx0, by + 24 + 20 * k, t, 13.5, PURPLE[3], 600)
         y = by + 24 + 20 * len(lines)
@@ -62,7 +62,7 @@ def d17_1():
     d = Diagram()
     d.header("代价的形状：restore 随进程内存总量增长，checkpoint 随本次写出的页数增长，多棵树线性叠加",
              "把一次 restore、一次 checkpoint 拆成 gsd 自报的各个计时项，标出每一项随什么增长。"
-             "只画结构，框的宽度不代表耗时；各项的量级见本章各节，判定值见第 20 章。")
+             "只画结构，框的宽度不代表耗时；各项的量级见本章各节，判定值见第 37 章。")
 
     d.section(1, "单树 restore：两大项都随进程内存增长", highlight="本图重点", note="按执行顺序")
     d.flow([
@@ -99,7 +99,7 @@ def d17_1():
     d.footer("注：单树 restore 的 total_ms 约等于 criu_restore_ms 加 kill_ms，其余三项合起来很小；"
              "单树 checkpoint 的 total_ms 约等于 criu_dump_ms 加很小的其余部分。多树时 precheck_ms 还要查树间共享的管道和 socket，"
              "随树数略增。THP 为 never 使 criu_restore_ms 里多出一部分缺页（§6）。")
-    d.save(out("criu", "17-1-代价的组成与增长"))
+    d.save(out("criu", "28-1-代价的组成与增长"))
 
 
 if __name__ == "__main__":

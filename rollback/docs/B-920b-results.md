@@ -1,10 +1,10 @@
-# 附录 B · 920B 测试明细
+# 附录 B · 沙箱级 920B 测试明细
 
-本附录保存 920B 的条件标签、轮次总表、逐项表和数据出处。讲解和结论在[第 20 章](20-920b-performance.md)与[第 21 章](21-concurrency-and-longrun.md)，本附录只留查数用的明细。下列结果各自适用其原始条件，不能作为 950 性能指标或跨平台净收益。
+本附录保存 920B 的条件标签、轮次总表、逐项表和数据出处。讲解和结论在[第 36 章](36-920b-performance.md)与[第 42 章](42-concurrency-and-longrun.md)，本附录只留查数用的明细。下列结果各自适用其原始条件，不能作为 950 性能指标或跨平台净收益。
 
 ## 1. 条件标签
 
-下表是新 920B 的条件，2026-09-22 起的结果都跑在这台机器上。旧 920B 的条件在表后单列，950 的条件在[第 18 章 §2](18-950-performance.md#2-条件与来源)。
+下表是新 920B 的条件，2026-09-22 起的结果都跑在这台机器上。旧 920B 的条件在表后单列，950 的条件在[第 39 章 §2](39-950-performance.md#2-条件与来源)。
 
 | 项 | 值 |
 |---|---|
@@ -14,12 +14,12 @@
 | 产物盘 | 根分区 `/dev/mapper/openeuler-root`，**ext4 真盘**，4.3T；产物目录 `/orchestrator/build/checkpoints` 在根分区上 |
 | 脏页后端 | **`kvm-wp`**（KVM 软件写保护；920B 没有 HDBSS，orchestrator 显式设 `FC_TRACK_DIRTY_PAGES=true`）。每个干净页的第一次写都要陷出一次虚机，这笔开销含在下面每个数字里 |
 | orchestrator | `deltabox-dev@8ea5322bf` 构建，与它拉起的 FC 同在一个上限 256 GiB 的 memory cgroup 里（cgroup v1；页缓存记在这个账上，guest 内存走 2 MiB 大页、不记账，[第 12 章 §8](12-state-and-lifecycle.md#8-节点级效应)） |
-| Firecracker | 部署件自带，sha256 `18f3faa7f47c173a5f47bfc7f578f5073cfbde2ac9bdb50bf88c434341d6d4c9`（核对身份以它为准）。放在 `/fc-versions/v1.13.1/` 下，目录名取自模板记录的版本；二进制自报 `Firecracker v1.12.1`，即分叉所基于的上游版本（[第 25 章 §4](25-build-and-self-check.md#4-版本配对)） |
+| Firecracker | 部署件自带，sha256 `18f3faa7f47c173a5f47bfc7f578f5073cfbde2ac9bdb50bf88c434341d6d4c9`（核对身份以它为准）。放在 `/fc-versions/v1.13.1/` 下，目录名取自模板记录的版本；二进制自报 `Firecracker v1.12.1`，即分叉所基于的上游版本（[第 49 章 §4](49-build-and-self-check.md#4-版本配对)） |
 | guest 内核 | 6.1.158 |
-| 模板 | `base`：2 vCPU / 2048 MB，rootfs 940 MiB（[附录 E §2](E-environment-and-tools.md#2-测试环境与沙箱规格)） |
+| 模板 | `base`：2 vCPU / 2048 MB，rootfs 940 MiB（[附录 H §2](H-environment-and-tools.md#2-测试环境与沙箱规格)） |
 
 机型、内存、内核、产物盘用 `lscpu`、`/proc/meminfo`、`uname -r`、`df -hT /`、`findmnt -T /orchestrator/build/checkpoints` 核对。
-**这些数字不能当作 950 的指标**：950 用 HDBSS，脏页后端、机型、盘都不同（[第 16 章 §4](16-test-methodology.md#4-条件标签)）。
+**这些数字不能当作 950 的指标**：950 用 HDBSS，脏页后端、机型、盘都不同（[第 32 章 §4](32-test-methodology.md#4-条件标签)）。
 
 2026-09-21 及以前的结果跑在旧 920B 上：
 
@@ -84,8 +84,8 @@ FC 单测那次跑的源码早于 `8ea5322bf`；此后 FC 目录只多了测试�
 - **第一次（2026-09-29 上午）**：部署件由 `8ea5322bf` 构建，即本附录其余各节的代码；
 - **第二次（2026-09-29 下午）**：部署件由 `93ccb02` 构建。它在 `8ea5322bf` 之上多四个提交：delete 按实际情况回答
   （不再把所有错误都答成 404：条目不存在仍是 404 `not_found`；删除已生效、只是之后清理文件失败时照常返回成功并打 WARN；其他错误回 500 `internal`，
-  错误码见 [第 24 章](24-api-semantics.md)）；orchestrator 启动时除了打能力行，还把同样的内容写进能力文件
-  `/orchestrator/build/checkpoint-capabilities.json`（能力行在高负载下会很快被日志轮转冲掉，smoke 改读这个文件，[第 26 章 §3.1](26-configuration-and-capacity.md#31-能力文件)）；
+  错误码见 [第 47 章](47-api-semantics.md)）；orchestrator 启动时除了打能力行，还把同样的内容写进能力文件
+  `/orchestrator/build/checkpoint-capabilities.json`（能力行在高负载下会很快被日志轮转冲掉，smoke 改读这个文件，[第 51 章 §3.1](51-configuration-and-capacity.md#31-能力文件)）；
   另两个提交只改注释（SDK 超时说明、conntrack 与全量根的代码注释）。
 
 | 项 | 第一次（`8ea5322bf` 部署件） | 第二次（`93ccb02` 部署件） |
@@ -110,24 +110,24 @@ FC 单测那次跑的源码早于 `8ea5322bf`；此后 FC 目录只多了测试�
 
 ## 6. 分档基准与判定
 
-混合档、附表、拟合、判定和全量单列在[第 20 章 §2](20-920b-performance.md#2-分档基准与判定)。这里只留取数细节。
+混合档、附表、拟合、判定和全量单列在[第 36 章 §2](36-920b-performance.md#2-分档基准与判定)。这里只留取数细节。
 
 - 条件：[§1](#1-条件标签) · 单沙箱串行 · 页缓存全热 · `bench_tiers.py` 全表 3 遍，1040 次迭代。
 - p99 有两种取法。`analyze.py` 取 ceil(qn)，n ≤ 100 时即最大值；`compliance.py` 取 round(q(n−1))。个别档相差可达 11 ms，例如 mix256 checkpoint 118.7 对 107。手册用 `analyze.py` 的值。
 - 全量 checkpoint 在 `compliance.py` 口径下 p50 653 ms，手册写服务端 433–445 ms、客户端墙钟 0.63–0.67 s。
-- 2026-09-20 与 09-21 在旧 920B 上另有两轮，代码分别是 `702279c98` 和 `4af2872c6`，都是长跑修复之前的版本。后者的混合档摘录在[第 20 章 §2.7](20-920b-performance.md#27-修复前的分档不进判定)。
+- 2026-09-20 与 09-21 在旧 920B 上另有两轮，代码分别是 `702279c98` 和 `4af2872c6`，都是长跑修复之前的版本。后者的混合档摘录在[第 36 章 §2.7](36-920b-performance.md#27-修复前的分档不进判定)。
 
 ### 6.3 拟合与碰线点
 
-数值在[第 20 章 §2.4](20-920b-performance.md#24-拟合与碰线点)。
+数值在[第 36 章 §2.4](36-920b-performance.md#24-拟合与碰线点)。
 
 ## 7. 单沙箱串行与空闲后 restore
 
-串行 5000 次、空闲后 restore 和串口的数字在[第 20 章 §3](20-920b-performance.md#3-单沙箱串行与空闲后-restore)。
+串行 5000 次、空闲后 restore 和串口的数字在[第 36 章 §3](36-920b-performance.md#3-单沙箱串行与空闲后-restore)。
 
 ### 7.2 空闲后 restore
 
-逐臂表在[第 20 章 §3.2](20-920b-performance.md#32-空闲后-restore)。下表是原始汇总里手册没有列的 p90 与最大值（客户端墙钟 ms，`8ea5322bf`）。
+逐臂表在[第 36 章 §3.2](36-920b-performance.md#32-空闲后-restore)。下表是原始汇总里手册没有列的 p90 与最大值（客户端墙钟 ms，`8ea5322bf`）。
 
 | 臂 | p90 | max |
 |---|---|---|
@@ -141,7 +141,7 @@ FC 单测那次跑的源码早于 `8ea5322bf`；此后 FC 目录只多了测试�
 
 ## 8. 长跑与并发（摘要）
 
-结论在[第 21 章](21-concurrency-and-longrun.md)。这些是服务端、多沙箱并发的数字，与[第 20 章 §2](20-920b-performance.md#2-分档基准与判定)按客户端墙钟、单沙箱串行的判定表不能直接比较。
+结论在[第 42 章](42-concurrency-and-longrun.md)。这些是服务端、多沙箱并发的数字，与[第 36 章 §2](36-920b-performance.md#2-分档基准与判定)按客户端墙钟、单沙箱串行的判定表不能直接比较。
 
 ## 9. 轮次总表
 
@@ -153,7 +153,7 @@ FC 单测那次跑的源码早于 `8ea5322bf`；此后 FC 目录只多了测试�
 |---|---|---|
 | RPM 部署版 `4af2872c6` | 本组长跑修复前基线，已包含 74 条 MR 后提交 | [附录 C §1.1](C-evolution-and-cases.md#11-条件) |
 | `cba26f7c1` | index.json 不再每次重写（[附录 C §3.2](C-evolution-and-cases.md#32-每次-checkpoint-整份重写-indexjson)）；锁外删文件（[附录 C §3.3](C-evolution-and-cases.md#33-在全局锁里删文件)）；GC 直方图取证开关 | [第 12 章](12-state-and-lifecycle.md) |
-| `baae30b56` | 代理开 full duplex（[附录 C §3.1](C-evolution-and-cases.md#31-流式命令偶发截断)） | [第 24 章 §11.3](24-api-semantics.md#113-两类流式截断要分清) |
+| `baae30b56` | 代理开 full duplex（[附录 C §3.1](C-evolution-and-cases.md#31-流式命令偶发截断)） | [第 47 章 §11.3](47-api-semantics.md#113-两类流式截断要分清) |
 | `5319de5dc` | 拷贝前 `MADV_POPULATE`（[附录 C §3.4](C-evolution-and-cases.md#34-gc-长暂停落进别的沙箱的冻结窗口)）；restore 自计读量（[附录 C §3.5](C-evolution-and-cases.md#35-restore-读盘量指标在并发时虚高)） | [第 12 章 §8](12-state-and-lifecycle.md#8-节点级效应) |
 | `1b112fbbd` | conntrack 整表扫描与选路（[附录 C §3.6](C-evolution-and-cases.md#36-conntrack-清理占了冻结窗口)） | [第 10 章 §4](10-device-network-time.md#4-连接跟踪) |
 | `df4b38336` | 层按视图引用计数回收、子节点计数表（[附录 C §3.7](C-evolution-and-cases.md#37-rootfs-层文件从不回收)） | [第 7 章 §4](07-disk-layering.md#4-删除-checkpoint先判断哪些层仍被需要) |
@@ -185,7 +185,7 @@ FC 单测那次跑的源码早于 `8ea5322bf`；此后 FC 目录只多了测试�
 | 串口段 | 05:43–06:14 | `8ea5322bf` | 单沙箱 × 10 段 × 180 s | 1888 s | 7383 / 7383 | —— | —— | 长时间反复 restore 后串口是否卡死 |
 | long11 | 09-29 17:10–19:11 | `93ccb02`（部署件） | 同 long9；`CHECKPOINT_RUNTIME_METRICS=1` | 7200 s | 147557 / 147557 | 0–10 min 73.1 / 131.5 → 110–120 min 94.3 / 160.5 | 32.8 / 47.5 → 34.3 / 54.9 | 部署件跑满 2 h 滚动负载：restore 还随块数涨吗，树与盘是否走平 |
 
-这张表的读法在[第 21 章 §4.5](21-concurrency-and-longrun.md#45-两天-15-组的轮次)。另有几项取数细节：
+这张表的读法在[第 42 章 §4.5](42-concurrency-and-longrun.md#45-两天-15-组的轮次)。另有几项取数细节：
 
 - 无上限各轮的链深是驱动打印的可见 checkpoint 数，不是真实链深。long3 的 cgroup 采样是中途才开的，起跑后 828 s 的第一个样本已经是满的。
 - long9、long10、long11 按段给出首尾两段；逐段数字见 [§10.3](#103-滚动保留-10一小时与两小时)。
@@ -229,7 +229,7 @@ d1 的 43352 是驱动全程数，按 900 s 日志窗口统计是 43313，口径
 
 加上它，restore 逐项校验总数为 731877 + 147557 = **879434 次，全部一致**。
 
-这个数字的含义和不含义在[第 21 章 §5](21-concurrency-and-longrun.md#5-两天-15-组长跑731877-次-restore-逐项一致)。
+这个数字的含义和不含义在[第 42 章 §5](42-concurrency-and-longrun.md#5-两天-15-组长跑731877-次-restore-逐项一致)。
 
 ### 10.2 上限 60 的最终长测：30 min 时间序列
 
@@ -245,11 +245,11 @@ d1 的 43352 是驱动全程数，按 900 s 日志窗口统计是 43313，口径
 | 25–30 min | 16265 | 91.2 / 177.5 | 81.7 | 6991 | 30.4 / 42.7 / 71.4 | 78.8 | 56.4 | 1240 / 947 / 293 | 17 | 85.2 |
 | **全程** | 97814 | **87.67 / 171.28** | 78.56 | 43093 | **30.39 / 70.79** / 783.5 | 74.9 | 54.5 | 约 1240，后 15 min −1.02 / min | 13–19 | 峰值 90.3，后 15 min −0.13 / min |
 
-解读、旁路指标、与 long6 的前后对照在[第 21 章 §6](21-concurrency-and-longrun.md#6-每沙箱上限-60-的-30-分钟常规负载)，根分区增长曲线在[第 21 章 §7.2](21-concurrency-and-longrun.md#72-上限-60341-gib-未收敛到约-90-gib-走平)。
+解读、旁路指标、与 long6 的前后对照在[第 42 章 §6](42-concurrency-and-longrun.md#6-每沙箱上限-60-的-30-分钟常规负载)，根分区增长曲线在[第 42 章 §7.2](42-concurrency-and-longrun.md#72-上限-60341-gib-未收敛到约-90-gib-走平)。
 
 ### 10.3 滚动保留 10：一小时与两小时
 
-三轮的条件、总表和曲线在[第 21 章 §7.4](21-concurrency-and-longrun.md#74-滚动保留-10一小时与两小时)。这里留逐段表和回归系数。
+三轮的条件、总表和曲线在[第 42 章 §7.4](42-concurrency-and-longrun.md#74-滚动保留-10一小时与两小时)。这里留逐段表和回归系数。
 
 逐段对照（每 10 min 一段；p50 / p99，ms；块数为每沙箱"所有可见视图总块"均值，目录、链深、df 取段内最后一次采样；long10 只有前 60 min）：
 
@@ -278,7 +278,7 @@ d1 的 43352 是驱动全程数，按 900 s 日志窗口统计是 43313，口径
 | `disk_view_read` | 0.002（0.99） | 0.002（0.99） | 0.002（0.96） | 0.002（1.00） | —— |
 | materialize + fc_rollback | 0.183（0.85） | 0.286（0.97） | −0.117（−0.39） | 0.290（0.96） | 0.278（0.93） |
 
-这两张表的读法在[第 21 章 §7.4](21-concurrency-and-longrun.md#74-滚动保留-10一小时与两小时)与[第 21 章 §7.5](21-concurrency-and-longrun.md#75-还没有饱和的量)。
+这两张表的读法在[第 42 章 §7.4](42-concurrency-and-longrun.md#74-滚动保留-10一小时与两小时)与[第 42 章 §7.5](42-concurrency-and-longrun.md#75-还没有饱和的量)。
 
 ### 10.4 串口段
 
@@ -313,7 +313,7 @@ T36 的 restore 次数（16658）不计入 [§10.1](#101-731877-次-restore0-不
 
 ### 10.6 部署后无上限并发
 
-结果表和读法在[第 21 章 §4.6](21-concurrency-and-longrun.md#46-t36-全规模与部署后回归)。部署后的功能回归见 [§5](#5-部署后回归)。
+结果表和读法在[第 42 章 §4.6](42-concurrency-and-longrun.md#46-t36-全规模与部署后回归)。部署后的功能回归见 [§5](#5-部署后回归)。
 
 ## 11. 已知、未解决
 
@@ -326,13 +326,13 @@ T36 的 restore 次数（16658）不计入 [§10.1](#101-731877-次-restore0-不
 | 视图块数仍在增长 | 上界约 16 万块；long11 2 h 末约 10.7 万块，最后 30 min 仍约 2.1 万块 / h，未饱和 | 按 0.283 ms / 千块外推到上界约再 +15 ms，待更长的长跑确认；根治需改侧车为区间编码（改盘上格式） |
 | 脏页跟踪关闭时不合并 | 每个 checkpoint 都是全量根，层累积 | 设计边界；950 用 HDBSS、920B 显式开跟踪，都不走这条路 |
 | 16 路首个增量 checkpoint 两种形态 | 约 450 ms 与约 100–130 ms 两簇，修复前就有 | 未找到触发条件，暂缓 |
-| netns 泄漏 | 每重启一次 orchestrator 漏约 290 个 | 上游问题，靠运维清理（[第 28 章 §9](28-troubleshooting.md#9-网络槽位netns泄漏)） |
-| 客户端偶发 `Bad file descriptor` | 每轮 0–2 次，服务端未收到这些请求 | 2026-11-17 查实：SDK 共享连接池在多线程下误关刚分给别的线程的连接，SDK 已修，见 [第 21 章 §2.3](21-concurrency-and-longrun.md#23-n16-的一次-restore-应答丢失) |
+| netns 泄漏 | 每重启一次 orchestrator 漏约 290 个 | 上游问题，靠运维清理（[第 54 章 §9](54-troubleshooting.md#9-网络槽位netns泄漏)） |
+| 客户端偶发 `Bad file descriptor` | 每轮 0–2 次，服务端未收到这些请求 | 2026-11-17 查实：SDK 共享连接池在多线程下误关刚分给别的线程的连接，SDK 已修，见 [第 42 章 §2.3](42-concurrency-and-longrun.md#23-n16-的一次-restore-应答丢失) |
 | 并发时 GC 偶发长暂停 | ct-opt 出现过 5 次 ≥ 100 ms，此后各轮未再出现 | 未归因，只记录 |
 
 ## 12. 数据的来源与条件
 
-原生精确增量的数据分三批，批次与条件在[第 20 章 §6.5](20-920b-performance.md#65-这些数据的条件)。950 上修复后的原生路径缺口见[第 15 章 §10](15-native-cooperation-and-cost.md#10-影响面与缺口)。
+原生精确增量的数据分三批，批次与条件在[第 36 章 §6.5](36-920b-performance.md#65-这些数据的条件)。950 上修复后的原生路径缺口见[第 31 章 §10](31-native-cooperation-and-cost.md#10-影响面与缺口)。
 
 用到的脚本都在 `rollback/scripts/` 下：
 
@@ -349,61 +349,61 @@ T36 的 restore 次数（16658）不计入 [§10.1](#101-731877-次-restore0-不
 
 ## 13. 体积：修复前后
 
-各节的数值和讲解在[第 20 章 §6](20-920b-performance.md#6-体积修复前后)，每档独立沙箱的分档在[第 19 章 §4](19-native-pause-resume.md#4-920b-分档结果与对照)。
+各节的数值和讲解在[第 36 章 §6](36-920b-performance.md#6-体积修复前后)，每档独立沙箱的分档在[第 40 章 §4](40-native-pause-resume.md#4-920b-分档结果与对照)。
 
 ### 13.1 `pb2.py` 三列并排
 
-见[第 20 章 §6.1](20-920b-performance.md#61-pb2py-三列并排)。
+见[第 36 章 §6.1](36-920b-performance.md#61-pb2py-三列并排)。
 
 ### 13.2 `pb4.py`："只换判据"的预测
 
-见[第 20 章 §6.2](20-920b-performance.md#62-pb4py只换判据的预测)。
+见[第 36 章 §6.2](36-920b-performance.md#62-pb4py只换判据的预测)。
 
 ### 13.3 `native_snapshot_bench.py`：六档
 
-见[第 20 章 §6.3](20-920b-performance.md#63-native_snapshot_benchpy六档)。
+见[第 36 章 §6.3](36-920b-performance.md#63-native_snapshot_benchpy六档)。
 
 ### 13.4 `native_snapshot_tiers.py`：每档独立沙箱
 
-见[第 19 章 §4](19-native-pause-resume.md#4-920b-分档结果与对照)。这一轮跑在 [§1](#1-条件标签) 的新 920B 上，模板目录是 tmpfs，代码是 `deltabox-dev@57a30632c` 构建。
+见[第 40 章 §4](40-native-pause-resume.md#4-920b-分档结果与对照)。这一轮跑在 [§1](#1-条件标签) 的新 920B 上，模板目录是 tmpfs，代码是 `deltabox-dev@57a30632c` 构建。
 
 ## 14. 写保护的运行期代价：平台差异
 
-平台差异、默认策略和 `FC_TRACK_DIRTY_PAGES=false` 的实测在[第 20 章 §4](20-920b-performance.md#4-写保护的运行期代价与平台差异)。
+平台差异、默认策略和 `FC_TRACK_DIRTY_PAGES=false` 的实测在[第 36 章 §4](36-920b-performance.md#4-写保护的运行期代价与平台差异)。
 
 ## 15. 与 checkpoint 叠加的代价
 
-代价表在[第 20 章 §5](20-920b-performance.md#5-与-checkpoint-叠加的代价)。
+代价表在[第 36 章 §5](36-920b-performance.md#5-与-checkpoint-叠加的代价)。
 
 ## 16. 数据出处
 
 | 数据 | 平台与日期 | 产生它的脚本或测试 |
 |---|---|---|
-| [第 20 章 §6.1](20-920b-performance.md#61-pb2py-三列并排) 三列并排 | 950 2026-09-10（修复前）；920B 2026-09-10（修复前）、09-11（修复后） | `probes/pb2.py` |
-| [第 20 章 §6.2](20-920b-performance.md#62-pb4py只换判据的预测) 只换判据的预测 | 920B，修复前（09-10 前后） | `probes/pb4.py` |
-| [第 20 章 §6.3](20-920b-performance.md#63-native_snapshot_benchpy六档) 六档体积、pause、resume | 920B，修复前 09-11、修复后 09-14；950 修复前 2026-09-09～10 | `acceptance/native_snapshot_bench.py --mode both`（950 那一轮为修复前代码） |
-| [第 19 章 §4](19-native-pause-resume.md#4-920b-分档结果与对照) 每档独立沙箱的分档与对照 | 新 920B 2026-11-06 | `benchmark/native_snapshot_tiers.py --mode both` |
-| [第 13 章 §6](13-native-snapshot.md#6-成本模型) 耗时拆分 | 950 2026-11-20（每档 n = 20）；Firecracker 退出拆分 950 与 920B 2026-11-20（n = 5） | `benchmark/ckpt_same_workload.py --series mix` 读 orchestrator 的 `Pause timing` / `Resume phases` 日志；`benchmark/fc_exit_trace.py`（内核 ftrace） |
+| [第 36 章 §6.1](36-920b-performance.md#61-pb2py-三列并排) 三列并排 | 950 2026-09-10（修复前）；920B 2026-09-10（修复前）、09-11（修复后） | `probes/pb2.py` |
+| [第 36 章 §6.2](36-920b-performance.md#62-pb4py只换判据的预测) 只换判据的预测 | 920B，修复前（09-10 前后） | `probes/pb4.py` |
+| [第 36 章 §6.3](36-920b-performance.md#63-native_snapshot_benchpy六档) 六档体积、pause、resume | 920B，修复前 09-11、修复后 09-14；950 修复前 2026-09-09～10 | `acceptance/native_snapshot_bench.py --mode both`（950 那一轮为修复前代码） |
+| [第 40 章 §4](40-native-pause-resume.md#4-920b-分档结果与对照) 每档独立沙箱的分档与对照 | 新 920B 2026-11-06 | `benchmark/native_snapshot_tiers.py --mode both` |
+| [第 29 章 §6](29-native-snapshot.md#6-成本模型) 耗时拆分 | 950 2026-11-20（每档 n = 20）；Firecracker 退出拆分 950 与 920B 2026-11-20（n = 5） | `benchmark/ckpt_same_workload.py --series mix` 读 orchestrator 的 `Pause timing` / `Resume phases` 日志；`benchmark/fc_exit_trace.py`（内核 ftrace） |
 | [附录 C §5.2](C-evolution-and-cases.md#52-第一版为什么贵) `touch1` 演进 | 920B 2026-09-11，同机同 Firecracker 四轮 | 同上，pause 模式 |
 | [附录 C §5.4](C-evolution-and-cases.md#54-池本身的一次无用分配) 取缓冲的分配 | 920B 2026-09-17 | `block/page_test.go` 的 `BenchmarkGetPageBuffer` |
 | [附录 C §5.5](C-evolution-and-cases.md#55-量过之后决定不做的) header 与零页、perf 采样 | 920B 2026-09-11 | 修复后 `native_snapshot_bench.py` 各代 header 与导出内容；pause 模式全档位期间的 perf |
-| [第 20 章 §4.1](20-920b-performance.md#41-位图由谁供数) 关闭跟踪 | 920B 2026-09-11 | `native_snapshot_bench.py`，`FC_TRACK_DIRTY_PAGES=false` |
-| [第 20 章 §5](20-920b-performance.md#5-与-checkpoint-叠加的代价) `save_live_bitmap` | 920B 2026-09-18 | 并发四段脚本 `checkpoint_concurrent.py` 的 A 段计时（**推断**：原始记录没有注明由哪个脚本产生，按全量与增量次数 21 : 42 = 1 : 2、与 A 段每个沙箱 cp0 全量、cp1 / cp2 增量的结构对得上推定） |
-| [第 16 章 §12.2](16-test-methodology.md#122-跨代拼接正确证明-②-③-生效) `pb5.py` | 920B 2026-09-11 | `probes/pb5.py` |
-| [第 16 章 §12.2](16-test-methodology.md#122-跨代拼接正确证明-②-③-生效) T41、[第 16 章 §12.4](16-test-methodology.md#124-与-checkpoint-叠加后导出完整证明累积位图) T39 | 920B 2026-09-29，`deltabox-dev@8ea5322` | 最终回归 func 档（`run.sh func`）的 crtest T41、T39 |
-| [第 16 章 §12.4](16-test-methodology.md#124-与-checkpoint-叠加后导出完整证明累积位图) 必败对照 | 920B 2026-09-18，没有累积位图的版本 | crtest T39 场景 a |
-| [第 16 章 §12.5](16-test-methodology.md#125-与本方案共存) 共存 | 920B 2026-09-14 | `acceptance/checkpoint_verify.py`、`acceptance/checkpoint_bench_v2.py` |
-| [第 20 章 §2](20-920b-performance.md#2-分档基准与判定)、[§3](20-920b-performance.md#3-单沙箱串行与空闲后-restore) | 新 920B 2026-09-29，`8ea5322bf` | `bench_tiers.py`、`serial_restore.py -n 5000`、空闲后 restore 复现脚本、串口段驱动 |
-| [第 20 章 §2.7](20-920b-performance.md#27-修复前的分档不进判定) | 旧 920B 2026-09-21，`4af2872c6` | `bench_tiers.py`，归档 `920b-bench-tiers-20260921/` |
-| [第 21 章 §4.1](21-concurrency-and-longrun.md#41-修复前2026-09-15-四轮) A / B / D 段 | 旧 920B 2026-09-15～16 | `checkpoint_concurrent.py`，归档 `920b-concurrent-20260915/`、`920b-concurrent-b-20260916/` |
-| [第 21 章 §4.2](21-concurrency-and-longrun.md#42-单沙箱串行对照) 串行对照 | 旧 920B 2026-09-16 | `checkpoint_concurrent.py --stages D --soak-sandboxes 1 --soak-seconds 420 --keep-on-failure`，归档 `920b-serial-control-20260916/` |
-| [第 21 章 §8.4](21-concurrency-and-longrun.md#84-验证) A/B 实验、seg012 现场、总验收 | 旧 920B 2026-09-17～18 | A/B 驱动与现场分析，归档 `920b-r4-20260917/` |
-| [第 21 章 §4.5](21-concurrency-and-longrun.md#45-两天-15-组的轮次)～[§7](21-concurrency-and-longrun.md#7-产物盘走平) | 新 920B 2026-09-28～29 | `checkpoint_concurrent.py --stages D`、`rolling_keep10.py`、各轮 `D.json` 与服务端日志分析 |
+| [第 36 章 §4.1](36-920b-performance.md#41-位图由谁供数) 关闭跟踪 | 920B 2026-09-11 | `native_snapshot_bench.py`，`FC_TRACK_DIRTY_PAGES=false` |
+| [第 36 章 §5](36-920b-performance.md#5-与-checkpoint-叠加的代价) `save_live_bitmap` | 920B 2026-09-18 | 并发四段脚本 `checkpoint_concurrent.py` 的 A 段计时（**推断**：原始记录没有注明由哪个脚本产生，按全量与增量次数 21 : 42 = 1 : 2、与 A 段每个沙箱 cp0 全量、cp1 / cp2 增量的结构对得上推定） |
+| [第 32 章 §12.2](32-test-methodology.md#122-跨代拼接正确证明-②-③-生效) `pb5.py` | 920B 2026-09-11 | `probes/pb5.py` |
+| [第 32 章 §12.2](32-test-methodology.md#122-跨代拼接正确证明-②-③-生效) T41、[第 32 章 §12.4](32-test-methodology.md#124-与-checkpoint-叠加后导出完整证明累积位图) T39 | 920B 2026-09-29，`deltabox-dev@8ea5322` | 最终回归 func 档（`run.sh func`）的 crtest T41、T39 |
+| [第 32 章 §12.4](32-test-methodology.md#124-与-checkpoint-叠加后导出完整证明累积位图) 必败对照 | 920B 2026-09-18，没有累积位图的版本 | crtest T39 场景 a |
+| [第 32 章 §12.5](32-test-methodology.md#125-与本方案共存) 共存 | 920B 2026-09-14 | `acceptance/checkpoint_verify.py`、`acceptance/checkpoint_bench_v2.py` |
+| [第 36 章 §2](36-920b-performance.md#2-分档基准与判定)、[§3](36-920b-performance.md#3-单沙箱串行与空闲后-restore) | 新 920B 2026-09-29，`8ea5322bf` | `bench_tiers.py`、`serial_restore.py -n 5000`、空闲后 restore 复现脚本、串口段驱动 |
+| [第 36 章 §2.7](36-920b-performance.md#27-修复前的分档不进判定) | 旧 920B 2026-09-21，`4af2872c6` | `bench_tiers.py`，归档 `920b-bench-tiers-20260921/` |
+| [第 42 章 §4.1](42-concurrency-and-longrun.md#41-修复前2026-09-15-四轮) A / B / D 段 | 旧 920B 2026-09-15～16 | `checkpoint_concurrent.py`，归档 `920b-concurrent-20260915/`、`920b-concurrent-b-20260916/` |
+| [第 42 章 §4.2](42-concurrency-and-longrun.md#42-单沙箱串行对照) 串行对照 | 旧 920B 2026-09-16 | `checkpoint_concurrent.py --stages D --soak-sandboxes 1 --soak-seconds 420 --keep-on-failure`，归档 `920b-serial-control-20260916/` |
+| [第 42 章 §8.4](42-concurrency-and-longrun.md#84-验证) A/B 实验、seg012 现场、总验收 | 旧 920B 2026-09-17～18 | A/B 驱动与现场分析，归档 `920b-r4-20260917/` |
+| [第 42 章 §4.5](42-concurrency-and-longrun.md#45-两天-15-组的轮次)～[§7](42-concurrency-and-longrun.md#7-产物盘走平) | 新 920B 2026-09-28～29 | `checkpoint_concurrent.py --stages D`、`rolling_keep10.py`、各轮 `D.json` 与服务端日志分析 |
 | 功能与冒烟结果 | 新 920B 2026-09-22 起 | `run.sh`，归档 `920b-runsh-results-archive-20261015/` |
 
 ## 17. 首次全量的历史成本
 
-全量的成本与单列理由在[第 20 章 §2.6](20-920b-performance.md#26-全量-checkpoint-单列)。
+全量的成本与单列理由在[第 36 章 §2.6](36-920b-performance.md#26-全量-checkpoint-单列)。
 
 ## 18. 历史长测的负载、采集与执行细则
 
@@ -411,30 +411,30 @@ T36 的 restore 次数（16658）不计入 [§10.1](#101-731877-次-restore0-不
 
 ### 18.1 驱动：D 段混合稳态
 
-构造和逐项校验的 5 个字段在[第 21 章 §1.3](21-concurrency-and-longrun.md#13-测试段与负载)与[第 21 章 §1.4](21-concurrency-and-longrun.md#14-逐项校验)。
+构造和逐项校验的 5 个字段在[第 42 章 §1.3](42-concurrency-and-longrun.md#13-测试段与负载)与[第 42 章 §1.4](42-concurrency-and-longrun.md#14-逐项校验)。
 
 ### 18.2 三种负载 + 串口段
 
-定义在[第 21 章 §1.3](21-concurrency-and-longrun.md#13-测试段与负载)。超过 1 h 的长跑必须把建沙箱的寿命显式设大：驱动默认的沙箱 timeout 是 3600 s（[附录 C §3.12](C-evolution-and-cases.md#312-测试侧的教训)）。
+定义在[第 42 章 §1.3](42-concurrency-and-longrun.md#13-测试段与负载)。超过 1 h 的长跑必须把建沙箱的寿命显式设大：驱动默认的沙箱 timeout 是 3600 s（[附录 C §3.12](C-evolution-and-cases.md#312-测试侧的教训)）。
 
 ### 18.3 计时口径
 
-长跑的主口径是**服务端 `timings_ms`**：只取驱动起止标记之间的日志行，按 300 s（30 min 的轮）或 600 s（1–2 h 的轮）分段看漂移，分位数用线性插值。为什么不用分档判定用的客户端墙钟、为什么要分段，定义与理由只在 [第 16 章 §8.5](16-test-methodology.md#85-计时口径)。
+长跑的主口径是**服务端 `timings_ms`**：只取驱动起止标记之间的日志行，按 300 s（30 min 的轮）或 600 s（1–2 h 的轮）分段看漂移，分位数用线性插值。为什么不用分档判定用的客户端墙钟、为什么要分段，定义与理由只在 [第 32 章 §8.5](32-test-methodology.md#85-计时口径)。
 
-两个钟的差值见[第 21 章 §1.5](21-concurrency-and-longrun.md#15-口径版本与机器)。p50 差 2–3 ms，是网络往返和代理；p99 差得多一些，是客户端调度。
+两个钟的差值见[第 42 章 §1.5](42-concurrency-and-longrun.md#15-口径版本与机器)。p50 差 2–3 ms，是网络往返和代理；p99 差得多一些，是客户端调度。
 所以**长跑数字与分档判定表不能直接比**：前者是服务端、多沙箱并发；后者是客户端、单沙箱串行。
 
 ### 18.4 旁路采什么
 
-每轮除了驱动自己的 `D.json`，还按 [第 16 章 §8.3](16-test-methodology.md#83-资源判据走平怎么判) 与 [第 16 章 §8.6](16-test-methodology.md#86-旁路取证) 采旁路数据（各路回答什么问题见那两节）。各轮实际的频率：产物盘 `df` 10 s；树监视（treemon，只读 manifest，含真实链深与每沙箱视图块数）60 s；GC 每次 GC 一行（`gctrace`，需要细分时加 `CHECKPOINT_RUNTIME_METRICS=1`）；memory cgroup 用量、`failcnt` 与 D 态线程的内核栈 5 s；宿主 `nf_conntrack_count` 5 s；截断全程计数（客户端异常类与两侧 `ReverseProxy read error`）。
+每轮除了驱动自己的 `D.json`，还按 [第 32 章 §8.3](32-test-methodology.md#83-资源判据走平怎么判) 与 [第 32 章 §8.6](32-test-methodology.md#86-旁路取证) 采旁路数据（各路回答什么问题见那两节）。各轮实际的频率：产物盘 `df` 10 s；树监视（treemon，只读 manifest，含真实链深与每沙箱视图块数）60 s；GC 每次 GC 一行（`gctrace`，需要细分时加 `CHECKPOINT_RUNTIME_METRICS=1`）；memory cgroup 用量、`failcnt` 与 D 态线程的内核栈 5 s；宿主 `nf_conntrack_count` 5 s；截断全程计数（客户端异常类与两侧 `ReverseProxy read error`）。
 此外还采集的一路是**进程资源**：10 Hz 采 orchestrator 的 RSS、线程数、`nbd_inflight`、`procs_blocked`，用来看块设备层是否积压。
 
-并发下看 restore 读了多少，用 `materialize_read_mb`，不用整个进程的 `materialize_disk_read_mb`（原因见 [附录 C §3.5](C-evolution-and-cases.md#35-restore-读盘量指标在并发时虚高) 和 [第 16 章 §8.4](16-test-methodology.md#84-读盘量用哪个键)）。
+并发下看 restore 读了多少，用 `materialize_read_mb`，不用整个进程的 `materialize_disk_read_mb`（原因见 [附录 C §3.5](C-evolution-and-cases.md#35-restore-读盘量指标在并发时虚高) 和 [第 32 章 §8.4](32-test-methodology.md#84-读盘量用哪个键)）。
 
 ### 18.5 一轮怎么跑
 
 1. 记录起跑状态：二进制 sha256、orchestrator 进程的环境变量、宿主 netns 数与 nat 规则数；
-2. 需要时先清理泄漏的网络槽位（每重启一次 orchestrator 会漏约 290 个，[第 28 章 §9](28-troubleshooting.md#9-网络槽位netns泄漏)），
+2. 需要时先清理泄漏的网络槽位（每重启一次 orchestrator 会漏约 290 个，[第 54 章 §9](54-troubleshooting.md#9-网络槽位netns泄漏)），
    再带本轮开关重启 orchestrator，跑一遍 smoke 确认栈正常；
 3. 起旁路采样，再起驱动；
 4. 结束后停旁路，按固定脚本出本轮分析，与上一轮并排；

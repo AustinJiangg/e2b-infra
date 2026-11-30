@@ -1,4 +1,4 @@
-"""进程级手册第 11 章 checkpoint 的实现：11-1 checkpoint 总览（替换 §1 的文本示意）。"""
+"""手册第 22 章 checkpoint 的实现：11-1 checkpoint 总览（替换 §1 的文本示意）。"""
 from common import *  # noqa: F401,F403
 from diagram_kit import RAMPS, ARROWS, INK, text_w
 
@@ -64,7 +64,7 @@ def d11_1():
 
     d.footer("注：没有用户进程时，多树预检、容量预检、dump、clear_refs、SIGCONT 都跳过，做只有文件系统的 checkpoint；"
              "upper 为空时不下沉。dump 或下沉失败时：放开进程、删掉整个 <id>_mem、回退改名、清空 lastTrees，下一次全量。")
-    d.save(out("criu", "11-1-checkpoint总览"))
+    d.save(out("criu", "22-1-checkpoint总览"))
 
 
 if __name__ == "__main__":

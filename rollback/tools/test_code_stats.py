@@ -119,7 +119,7 @@ class FixedGitStatsTests(unittest.TestCase):
         result = stats.measure(self.kas, self.infra, self.scope)
         self.write(self.root, "docs/01-delivery-and-reading.md", "<!-- code-stats:summary:start -->\n<!-- code-stats:summary:end -->\n")
         markers = ("versions", "production", "scope", "sdk-provenance", "tests", "physical", "exclusions")
-        self.write(self.root, "docs/D-code-size.md", "\n".join(
+        self.write(self.root, "docs/G-code-size.md", "\n".join(
             f"<!-- code-stats:{name}:start -->\n<!-- code-stats:{name}:end -->" for name in markers))
         stats.sync_docs(result, root=self.root)
         stats.sync_docs(result, root=self.root, check=True)

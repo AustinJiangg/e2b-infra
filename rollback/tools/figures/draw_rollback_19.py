@@ -1,6 +1,6 @@
 """19 章 §5 的数据图：原生 pause / resume 与 checkpoint / restore 按档画在同一坐标。
 
-- 图 19-1：950（§5.1）。图 19-2：920B（§5.2）。正文把两台平台分在两节、条件和读法不同
+- 图 40-1：950（§5.1）。图 40-2：920B（§5.2）。正文把两台平台分在两节、条件和读法不同
   （950 列倍数但只说明量级；920B 跨构建与产物盘，只列数字不算倍数），所以各画一张。
 - 颜色按方案：teal = checkpoint / restore（本方案），coral = 原生 pause / resume；平台写在标题里。
 - 横轴按档位顺序等距排列（0、16、32、64、128、256 MiB），图里注明。
@@ -11,8 +11,8 @@ from draw_rollback_20 import tier_panel
 
 TIERS = ["0", "16", "32", "64", "128", "256"]   # 档（总改动 MiB）
 
-# 来源：rollback/docs/19-native-pause-resume.md §5.1 表。客户端墙钟 p50，ms。
-# checkpoint / restore 列即 rollback/docs/18-950-performance.md §4 表混合 0～256 档（2026-11-17），
+# 来源：rollback/docs/40-native-pause-resume.md §5.1 表。客户端墙钟 p50，ms。
+# checkpoint / restore 列即 rollback/docs/39-950-performance.md §4 表混合 0～256 档（2026-11-17），
 # 每档 n 取自同一表：30 / 30 / 30 / 20 / 20 / 20。pause / resume 为本章 §3.1 的 repeat，每档 n = 15。
 P950 = {
     "checkpoint": [22.1, 26.2, 32.3, 42.2, 60.1, 107.0],
@@ -25,7 +25,7 @@ P950 = {
 }
 
 # 来源：同章 §5.2 表（第 206～211 行）。客户端墙钟 p50，ms。checkpoint / restore 列即
-# rollback/docs/20-920b-performance.md §2.2 混合档（第 66～74 行，每档 n 为 100 / 100 / 100 / 100 / 60 / 60）；
+# rollback/docs/36-920b-performance.md §2.2 混合档（第 66～74 行，每档 n 为 100 / 100 / 100 / 100 / 60 / 60）；
 # pause / resume 列即本章 §4.1 精确增量构建（第 129～134 行），每档 n = 15。正文不算倍数，这里也不画倍数。
 P920B = {
     "checkpoint": [14.9, 19.2, 23.3, 34.4, 55.9, 97.3],
@@ -64,7 +64,7 @@ def two_panels(d, data, rec_ylim, rec_ticks, ratios):
 def fig_950():
     d = Chart()
     d.header("950：checkpoint / restore 与原生 pause / resume 按档的 p50",
-             "950，客户端墙钟 p50，ms。checkpoint / restore 取第 18 章 §4 混合档（2026-11-17，每档 n = 30 或 20）；"
+             "950，客户端墙钟 p50，ms。checkpoint / restore 取第 39 章 §4 混合档（2026-11-17，每档 n = 30 或 20）；"
              "pause / resume 取本章 §3.1（2026-11-06，hdbss，每档 n = 15）。两轮的宿主内核与 orchestrator sha256 相同，"
              "但负载构造不同，只说明量级，不能当作同条件的精确倍数。横轴按档位顺序等距排列。")
     d.y += 10
@@ -73,13 +73,13 @@ def fig_950():
     d.footer("注：横轴是档（总改动 MiB，内存:文件 = 3:1）。256 MiB 档 restore 93.2 与 resume 120.7 同一量级，含义不同："
              "restore 返回时内存已写回、保留原 Firecracker 进程、之前的 checkpoint 仍然有效；resume 返回时页还没有加载，"
              "之后读这些页要再付约 112 ms，并换一代新进程，之前的 checkpoint 全部失效。")
-    d.save(out("rollback", "19-1-950原生与checkpoint按档"))
+    d.save(out("rollback", "40-1-950原生与checkpoint按档"))
 
 
 def fig_920b():
     d = Chart()
     d.header("920B：checkpoint / restore 与原生 pause / resume 按档的 p50",
-             "920B，kvm-wp，客户端墙钟 p50，ms。checkpoint / restore 取第 20 章 §2.2（2026-09-29，deltabox-dev@8ea5322bf，"
+             "920B，kvm-wp，客户端墙钟 p50，ms。checkpoint / restore 取第 36 章 §2.2（2026-09-29，deltabox-dev@8ea5322bf，"
              "产物在 ext4 真盘，每档 n = 100 或 60）；pause / resume 取本章 §4.1 精确增量构建（2026-11-06，"
              "deltabox-dev@57a30632c，模板目录在 tmpfs，每档 n = 15）。两列的产物盘和构建都不同（§5.2），只列数字，不算倍数。"
              "横轴按档位顺序等距排列。")
@@ -87,7 +87,7 @@ def fig_920b():
     d.legend_row([("checkpoint / restore（本方案）", "sandbox", "line"), ("原生 pause / resume", "native", "line")])
     two_panels(d, P920B, (0, 120), [0, 20, 40, 60, 80, 100, 120], ratios=False)
     d.footer("注：横轴是档（总改动 MiB，内存:文件 = 3:1）。pause / resume 列与同轮对照构建的比较见本章 §4.1。")
-    d.save(out("rollback", "19-2-920B原生与checkpoint按档"))
+    d.save(out("rollback", "40-2-920B原生与checkpoint按档"))
 
 
 if __name__ == "__main__":

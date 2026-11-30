@@ -137,7 +137,7 @@ criu-rollback/deploy/
 | `criu-rollback/scripts/` | 建模板、验收、压测、探针脚本 |
 | `rollback/scripts/950/run.sh` | 切回后的沙箱级冒烟 |
 | `ubuntu-22.04-custom.tar.gz` | 镜像前两层 |
-| `criu-rollback/dist/criu-rollback-docs.html` | 进程级手册单文件版 |
+| `rollback/dist/checkpoint-restore-docs.html` | 手册单文件版（沙箱级与进程级合为一本） |
 
 版本身份：
 
@@ -145,7 +145,7 @@ criu-rollback/deploy/
 |---|---|
 | gsd | criu-rollback-dev `9728cef73`（`daae6968f` 之上：dump 日志由 CRIU 直接写文件、一次 checkpoint 的多棵进程树并行 dump 和并行 restore、可选的延迟页 restore（默认关），见第 14 节；`daae6968f` 及更早修的 restore 层切换空间预留、checkpoint 预检内存余量、根盘写满报 `resource_exhausted`、restore 之后的第一次 checkpoint 保持增量都在）。经 `strip -g`，SHA256 `8bc5dc49…`（去调试段前 `63450009…`）；之前的 `1a0a3b67…`（`daae6968f`）、`421597e5…`、`3f28abd0…`（`7cdadccf2`）在 manifest 里登记为被取代，`950.sh criu` 会直接换掉 |
 | guest 内核 | 手册已验证的 `259f1a25c` 发布产物，未改，`b81306e7…` |
-| orchestrator | criu-rollback-dev `f66dbe2c1`：`259f1a25c` 之上六处 orchestrator 改动——宿主机侧网卡名由 `veth-<n>` 改为 `e2bv-<n>`（`bc3cce9`），建根盘时把 ext4 的 inode 表清零（`9cdd806`），原生 pause 打一行分段计时日志（`7e0a6a462`），原生 pause / resume 记下各步完成的时刻（`6a60dec6f`），停 Firecracker 时记下查状态与发 SIGTERM 两个时刻（`237b9ac62`），停 Firecracker 前查进程状态由执行 `ps` 改为读 `/proc/<pid>/stat`（`f66dbe2c1`）；中间三处只加日志，最后一处让原生 pause 每次少约 100 ms、与上游不同，见第 14 节。经 `strip -g`，SHA256 `fbe72d14…`（去调试段前 `e1da445f…`）；之前的 `e77c0e29…`（`237b9ac62`）、`54e53ef3…`（`6a60dec6f`）、`ec5eb1cc…`（`7e0a6a462`）、`daa44b22…`（`9cdd8067e`）、`063e580e…`（`259f1a25c-e2bv`）在 manifest 里登记为被取代，`950.sh criu` 会直接换掉。手册第 20 章的 `818fa667…` 是改网卡名之前的版本 |
+| orchestrator | criu-rollback-dev `f66dbe2c1`：`259f1a25c` 之上六处 orchestrator 改动——宿主机侧网卡名由 `veth-<n>` 改为 `e2bv-<n>`（`bc3cce9`），建根盘时把 ext4 的 inode 表清零（`9cdd806`），原生 pause 打一行分段计时日志（`7e0a6a462`），原生 pause / resume 记下各步完成的时刻（`6a60dec6f`），停 Firecracker 时记下查状态与发 SIGTERM 两个时刻（`237b9ac62`），停 Firecracker 前查进程状态由执行 `ps` 改为读 `/proc/<pid>/stat`（`f66dbe2c1`）；中间三处只加日志，最后一处让原生 pause 每次少约 100 ms、与上游不同，见第 14 节。经 `strip -g`，SHA256 `fbe72d14…`（去调试段前 `e1da445f…`）；之前的 `e77c0e29…`（`237b9ac62`）、`54e53ef3…`（`6a60dec6f`）、`ec5eb1cc…`（`7e0a6a462`）、`daa44b22…`（`9cdd8067e`）、`063e580e…`（`259f1a25c-e2bv`）在 manifest 里登记为被取代，`950.sh criu` 会直接换掉。手册第 37 章的 `818fa667…` 是改网卡名之前的版本 |
 | 去调试段 | GNU strip 2.41 `-g`：只删 DWARF，保留符号表；`.text`、`.rodata`、`.data`、`.noptrdata`、`.gopclntab`、`.go.buildinfo` 与加载段逐字节相同，BuildID 与 `gsd -commit` 不变。panic 栈、pprof、perf 照常显示函数名，只是不能再用 gdb/dlv 按源码行调试 |
 | SDK | criu-rollback-dev `daae6968f` 的 `py-sdk/e2b`、`py-sdk/e2b_connect` 逐文件打包；含流量 token、`Sandbox.connect` 路由头、共享连接池 keepalive 上限三处修复 |
 | 镜像 | `ubuntu:22.04-custom-criu421`，arm64，CRIU 4.2.1。镜像配置摘要 `7caae4a62095a4371cbef9d4cf31a6734463f6cda976d34d95f49f9ae78a96ab`（docker 传统存储显示的 image ID），OCI 清单摘要 `b7a2fdd21a5bd5a9013aca2c3062b28425038199daf19825ffe4fe84d537b165`（containerd 镜像存储显示的 image ID） |
@@ -350,7 +350,7 @@ bash criu-rollback/deploy/950.sh report
 | `bash criu-rollback/deploy/950.sh report smoke` | 冒烟各项日志末尾 |
 | `bash criu-rollback/deploy/950.sh report netcheck` | 宿主网络比对全文 |
 | `bash criu-rollback/deploy/950.sh report log` | 全流程日志末尾 |
-| `bash criu-rollback/deploy/950.sh report handbook` | 进程级手册第 22 章各表要填的数（guest 自检、G 项读数、漏页、探针、四组压测、分档性能逐轮与中位数、回切冒烟），每段标明来源文件 |
+| `bash criu-rollback/deploy/950.sh report handbook` | 手册第 41 章各表要填的数（guest 自检、G 项读数、漏页、探针、四组压测、分档性能逐轮与中位数、回切冒烟），每段标明来源文件 |
 | `bash criu-rollback/deploy/950.sh report files` | 结果目录里的全部文件 |
 
 需要某个文件时，用 `report files` 找到它的相对路径，再用 `--file` 打印，`--lines N` 指定行数（0 为全部），例如：
@@ -448,13 +448,13 @@ bash criu-rollback/deploy/950.sh report --file stress/all/RESULT --lines 0
 
 ### 2026-11-18：restore 之后的第一次 checkpoint 保持增量（gsd 换版本，`daae6968f`）
 
-- **修了什么。** 之前 restore 之后的第一次 checkpoint 总是把整个进程全量写出：CRIU 4.2.1 的 PID 复用检测看到进程启动时间晚于父镜像的 dump 时刻，就不用父镜像，而 restore 出来的进程正是这样。现在 gsd 在 restore 之后先清 soft-dirty，再为下一次 dump 建替身父目录（inventory 的 dump 时刻改到恢复之后），见进程级手册第 12 章 §6、第 16 章 L-18。
+- **修了什么。** 之前 restore 之后的第一次 checkpoint 总是把整个进程全量写出：CRIU 4.2.1 的 PID 复用检测看到进程启动时间晚于父镜像的 dump 时刻，就不用父镜像，而 restore 出来的进程正是这样。现在 gsd 在 restore 之后先清 soft-dirty，再为下一次 dump 建替身父目录（inventory 的 dump 时刻改到恢复之后），见手册第 23 章 §6、第 16 章 L-18。
 - **升级。** `git pull` 之后执行一次 `bash criu-rollback/deploy/950.sh criu`：gsd 换掉、SDK 重装（内容没变，版本号跟着发布提交走）、模板按 gsd 版本重建。
 - **920B 实测。** 256 MiB 进程一页不改，restore 之后的第一次 checkpoint 从 260.8 MiB、约 120 ms 降到 0.1 MiB；`verify_restore_incremental.py`（新加进 `950.sh acceptance`）30 轮每轮 restore 到这份增量，整块内存 SHA256 全部一致，替身目录一代接一代；`verify_clear_refs_race.py` 30 轮 0 漏页；CRIU 日志里不再有 `Pid reuse`。
 
 ### 2026-11-17：修复三个进程级缺陷和 SDK 连接池问题（gsd、SDK 换版本，`7cdadccf2`）
 
-- **修了什么。** ① 根盘写满时 restore 报 `data_loss`：层切换 ioctl 在内核里要重建 `<workdir>/work`，盘满就失败，而这时用户进程已经杀了。gsd 现在在层目录里常驻 4 MiB 预留文件，切换前释放给内核用，切换后补回；补不回来时，下一次 restore 在杀进程之前按 `f_bavail` 看剩余空间（`f_bfree` 含 ext4 给元数据留的约 16 MiB，盘满时也不为 0，不能用），不够就以 `resource_exhausted` 拒绝，什么都不改；根盘写满时 restore 仍能做（建 restore 目录遇到 ENOSPC 就先用预留空间），因为 restore 正是丢掉多写数据的办法；根盘写满引起的 checkpoint 失败（建目录、层切换、criu dump）都写明 nothing was changed，报 `resource_exhausted` 而不是 `internal`。② 容量预检挡不住 OOM：预检原来只要求镜像放得下，现在还要求 dump 之后 guest 至少留 MemTotal 的 1/8（不少于 64 MiB）。③ SDK 的 `Sandbox.connect` 不带 `E2b-Sandbox-Id` 头，取回的对象做 checkpoint 被代理打回。④ SDK 共享连接池在多线程下会关掉刚分给别的线程的连接（沙箱级手册第 21 章 §2.3），keepalive 上限默认改成与最大连接数相同。
+- **修了什么。** ① 根盘写满时 restore 报 `data_loss`：层切换 ioctl 在内核里要重建 `<workdir>/work`，盘满就失败，而这时用户进程已经杀了。gsd 现在在层目录里常驻 4 MiB 预留文件，切换前释放给内核用，切换后补回；补不回来时，下一次 restore 在杀进程之前按 `f_bavail` 看剩余空间（`f_bfree` 含 ext4 给元数据留的约 16 MiB，盘满时也不为 0，不能用），不够就以 `resource_exhausted` 拒绝，什么都不改；根盘写满时 restore 仍能做（建 restore 目录遇到 ENOSPC 就先用预留空间），因为 restore 正是丢掉多写数据的办法；根盘写满引起的 checkpoint 失败（建目录、层切换、criu dump）都写明 nothing was changed，报 `resource_exhausted` 而不是 `internal`。② 容量预检挡不住 OOM：预检原来只要求镜像放得下，现在还要求 dump 之后 guest 至少留 MemTotal 的 1/8（不少于 64 MiB）。③ SDK 的 `Sandbox.connect` 不带 `E2b-Sandbox-Id` 头，取回的对象做 checkpoint 被代理打回。④ SDK 共享连接池在多线程下会关掉刚分给别的线程的连接（手册第 42 章 §2.3），keepalive 上限默认改成与最大连接数相同。
 - **升级。** `git pull` 之后执行一次 `bash criu-rollback/deploy/950.sh criu` 即可：SDK 版本不是这一版就离线重装；`/fc-criu/gsd` 是 manifest 里登记的上一版就直接换掉；模板记录着建它用的 gsd，版本对不上就重建（基线目录下 `template-gsd-base-criu.sha256`，没有记录的旧模板也重建一次）。orchestrator、内核、镜像不变。
 - **920B 实测。** 先把 920B 的进程级现场退回到 950 当前的样子（gsd `421597e5…`、SDK `dcca61266`、没有模板版本记录），再执行 `950.sh criu`：SDK 自动重装、gsd 被换掉、模板因为没有版本记录而重建，用时约 20 s。之后各项：
 

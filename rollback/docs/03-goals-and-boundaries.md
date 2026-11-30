@@ -2,7 +2,7 @@
 
 ## 本章目标
 
-本章把业务目标转化为设计约束：先定下量化目标和不可改变的约束，再说明为什么不能直接复用原生路径、哪些事明确不做、四条设计原则是什么，然后给出当前能力与边界，最后讲架构位置和存储方式的选择。性能目标的测量定义和结果在第四篇，使用方需要遵守的完整契约见 [第 24 章](24-api-semantics.md)。
+本章把业务目标转化为设计约束：先定下量化目标和不可改变的约束，再说明为什么不能直接复用原生路径、哪些事明确不做、四条设计原则是什么，然后给出当前能力与边界，最后讲架构位置和存储方式的选择。性能目标的测量定义和结果在第五、六篇，使用方需要遵守的完整契约见 [第 47 章](47-api-semantics.md)。
 
 ## 1. 目标场景
 
@@ -14,7 +14,7 @@
 | **低延迟** | 发生在 Agent 的决策循环里 | 量化目标：**checkpoint ≤ 200 ms、restore ≤ 100 ms** |
 | **沙箱不能中断** | 有 IP、端口映射、保持中的连接、外部持有的引用 | 排除一切"停掉再拉起"的路线 |
 
-第三条约束最强，它单独就排除了原生路径：`Pause` 和 `Checkpoint` 两个 RPC 都要停掉沙箱（[第 13 章](13-native-snapshot.md)）。
+第三条约束最强，它单独就排除了原生路径：`Pause` 和 `Checkpoint` 两个 RPC 都要停掉沙箱（[第 29 章](29-native-snapshot.md)）。
 
 ### 1.1 那两个数字约束的是什么
 
@@ -27,7 +27,7 @@
 | restore | ≤ 100 ms | **原地** restore（沙箱 ID 与 Firecracker 进程都不变），客户端墙钟 p50 | 另起新沙箱的恢复形态，那是原生 snapshot 的路径 |
 
 为什么用客户端墙钟：它包含网络往返与服务端的全部工作，是三个钟（客户端墙钟、服务端总耗时、冻结窗口）里最大的一个，
-也是客户在自己机器上能复测的那个。完整的口径定义见 [第 16 章](16-test-methodology.md)，逐档的判定结果见 [第 18 章](18-950-performance.md)。
+也是客户在自己机器上能复测的那个。完整的口径定义见 [第 32 章](32-test-methodology.md)，逐档的判定结果见 [第 39 章](39-950-performance.md)。
 
 这条目标反过来规定了性能表怎么给：达标线是一个**常数**，而增量的代价随本次改动量走（[§5.1](#51-成本只与改动量挂钩)），
 所以性能表按**脏页量档位**给，不按沙箱内存大小给 —— 同一个 2 GiB 的沙箱，改 1 MiB 和改 256 MiB 是两件事。
@@ -38,7 +38,7 @@
 
 | # | 约束 | 后果 |
 |---|---|---|
-| 1 | **aarch64**（鲲鹏 920B / 950） | x86 上的方案不能照搬；ARM 适配版的既有问题要一起面对（例如 [第 13 章](13-native-snapshot.md) 讲的判据退化） |
+| 1 | **aarch64**（鲲鹏 920B / 950） | x86 上的方案不能照搬；ARM 适配版的既有问题要一起面对（例如 [第 29 章](29-native-snapshot.md) 讲的判据退化） |
 | 2 | **产物盘是 ext4** | 整条数据路径**不得依赖 reflink**（[§9](#9-为什么交付用-ext4)） |
 | 3 | **不改动原生路径的行为** | 两条路径并存，本方案是纯加法：新路径、新端点、新字段 |
 | 4 | **沙箱内不装任何代理程序** | 全部动作在宿主侧完成（[第 4 章](04-architecture-and-flow.md)） |
@@ -51,8 +51,8 @@
 
 **约束 3** 意味着不能为了本方案的方便去改动原生代码的行为，所有新增能力都是新路径、新端点、新字段。
 
-第三篇讲的精确增量修复作用在原生 pause 路径上，它不违反这条约束：它改的是原生导出哪些页、按多细的粒度存，原生快照的语义不变，产物仍是"紧凑差分 + header 映射链"，只是 header 的块大小从 2 MiB 降到 4 KiB。
-兼容因此是单向的：新 orchestrator 读得了旧快照，旧 orchestrator 读新快照会拒绝启动。影响面与兼容的论证见 [第 15 章](15-native-cooperation-and-cost.md)。
+第四篇讲的精确增量修复作用在原生 pause 路径上，它不违反这条约束：它改的是原生导出哪些页、按多细的粒度存，原生快照的语义不变，产物仍是"紧凑差分 + header 映射链"，只是 header 的块大小从 2 MiB 降到 4 KiB。
+兼容因此是单向的：新 orchestrator 读得了旧快照，旧 orchestrator 读新快照会拒绝启动。影响面与兼容的论证见 [第 31 章](31-native-cooperation-and-cost.md)。
 
 ## 3. 为什么不复用原生
 
@@ -61,7 +61,7 @@
 ### 3.1 它会中断沙箱
 
 导出磁盘增量的路径必须先摘出写层、停掉沙箱、等 NBD 设备释放。接口上就能看到这一点：
-`ExportDiff`（`packages/orchestrator/internal/sandbox/rootfs/rootfs.go:27`）的参数里有 `closeSandbox` 回调（[第 13 章](13-native-snapshot.md)）。
+`ExportDiff`（`packages/orchestrator/internal/sandbox/rootfs/rootfs.go:27`）的参数里有 `closeSandbox` 回调（[第 29 章](29-native-snapshot.md)）。
 恢复同样要新建进程。**与特征三（不能中断）直接冲突。**
 
 ### 3.2 成本模型不对
@@ -82,7 +82,7 @@
 ### 3.4 判据修复之后结论为什么不变
 
 第三条理由已经在原生路径上单独解决：本书交付的代码里，原生 pause 在跟踪开着时改用 Firecracker 的写跟踪位图判脏，并把存储粒度从 2 MiB 降到 4 KiB，
-增量回到按改动量变化（第三篇的 [第 14 章](14-native-precise-increment.md) 和 [第 15 章](15-native-cooperation-and-cost.md) 专门讲）。
+增量回到按改动量变化（第四篇的 [第 30 章](30-native-precise-increment.md) 和 [第 31 章](31-native-cooperation-and-cost.md) 专门讲）。
 
 这不改变"不复用原生"的结论：[§3.1](#31-它会中断沙箱) 和 [§3.2](#32-成本模型不对) 来自原生语义本身，即停掉沙箱、重建进程、换回工作集，与判据是否精确无关。
 单凭其中任何一条，原生就不满足目标场景。第三条的意义在于：ARM 适配基线上的原生判据不随改动量变化，
@@ -141,7 +141,7 @@
 | 内容解析 | 按页沿祖先链寻址，恢复成本与链深无关；删除时同步合并隐藏条目，只为回收空间（[第 6 章](06-memory-diff-tree.md)） |
 
 唯一保留的固定开销是**全量根**（每个沙箱的第一次 checkpoint）：模板 memfile 不在本地，树根存一次全量让回滚路径不跨网络。
-它有开关（[第 26 章](26-configuration-and-capacity.md)），取舍见 [第 6 章](06-memory-diff-tree.md)。
+它有开关（[第 51 章](51-configuration-and-capacity.md)），取舍见 [第 6 章](06-memory-diff-tree.md)。
 
 ### 5.2 不重建任何宿主资源
 
@@ -175,14 +175,14 @@ restore 快是因为这些资源不用重建，checkpoint 离不开活沙箱也�
 | Firecracker 自报脏页后端 | `hdbss` / `kvm-wp` / `off` |
 | `FC_HDBSS_REQUIRED` | 生产部署可以选择**宁可启动失败** |
 
-机制见 [第 5 章](05-dirty-tracking-and-hdbss.md)，字段见 [第 27 章](27-observability.md)，开关见 [第 26 章](26-configuration-and-capacity.md)。
+机制见 [第 5 章](05-dirty-tracking-and-hdbss.md)，字段见 [第 52 章](52-observability.md)，开关见 [第 51 章](51-configuration-and-capacity.md)。
 
 ## 6. 设计收益与代价
 
 > **让 checkpoint 绑定沙箱生命周期，放弃产物自足性与账本持久化，得到零拷贝封存、原地回滚，以及只随回退跨度增长的成本。**
 
 两条路径并存：原生负责迁移、持久化和崩溃恢复，本方案负责高频快速回退。两者的逐项对比、优化点与对照基准、
-以及怎么叠加使用，见 [第 15 章](15-native-cooperation-and-cost.md)。
+以及怎么叠加使用，见 [第 31 章](31-native-cooperation-and-cost.md)。
 
 ![原生 pause / resume 与本方案：保存、恢复与代价](img/03-1-为什么另做一套.svg)
 
@@ -190,18 +190,18 @@ restore 快是因为这些资源不用重建，checkpoint 离不开活沙箱也�
 
 | 能力或范围 | 当前状态与使用约束 | 详细说明 |
 |---|---|---|
-| 活沙箱原地回滚 | 已支持；内存、vCPU、中断控制器、设备逻辑状态、根盘及进程一起恢复，沙箱 ID、IP 和宿主资源保留 | [第 24 章](24-api-semantics.md)、[第 9 章](09-in-place-rollback.md) |
-| 增量与树形历史 | 已支持 checkpoint / restore / list / delete，可在保留的分支间切换；不跟踪脏页时退回全量，空间与耗时增加 | [第 23 章](23-sdk-quickstart.md)、[第 6 章](06-memory-diff-tree.md)、[第 25 章](25-build-and-self-check.md) |
-| 外部副作用 | 设计边界；外部数据库、API、消息与上传文件不会随 guest 回退，业务需自行幂等或去重 | [第 24 章](24-api-semantics.md) |
-| 连接与在途调用 | 设计边界；跨 restore 的 TCP 连接需要重连，在途命令和文件请求可能被中断，已发送响应头的流会截断 | [第 24 章](24-api-semantics.md) |
-| 时间与随机状态 | 设计边界；单调时钟倒退，墙钟在成功返回前校正，用户态缓存的随机状态会回退、需按业务需要重新初始化 | [第 24 章](24-api-semantics.md) |
-| 生命周期与持久化 | 设计边界；checkpoint 仅在所属活沙箱当前这一代有效，不跨重启、迁移或原生 pause / resume；拷走目录也不能独立恢复。离场与持久化使用原生 snapshot | [第 24 章](24-api-semantics.md)、[第 12 章](12-state-and-lifecycle.md)、[第 15 章](15-native-cooperation-and-cost.md) |
-| 并发调用 | 已支持跨沙箱并发；同沙箱 checkpoint / restore / delete 串行，等待与中断按接口契约处理 | [第 24 章](24-api-semantics.md)、[第 21 章](21-concurrency-and-longrun.md) |
-| 删除与空间回收 | 已支持隐藏、合并与回收；有依赖的数据删除后不立即释放。滚动保留的收敛依赖脏页跟踪、合并启用且处理跟得上；字节上限检查当前占用，不是严格空间预留 | [第 24 章](24-api-semantics.md)、[第 26 章](26-configuration-and-capacity.md) |
+| 活沙箱原地回滚 | 已支持；内存、vCPU、中断控制器、设备逻辑状态、根盘及进程一起恢复，沙箱 ID、IP 和宿主资源保留 | [第 47 章](47-api-semantics.md)、[第 9 章](09-in-place-rollback.md) |
+| 增量与树形历史 | 已支持 checkpoint / restore / list / delete，可在保留的分支间切换；不跟踪脏页时退回全量，空间与耗时增加 | [第 45 章](45-sdk-quickstart.md)、[第 6 章](06-memory-diff-tree.md)、[第 49 章](49-build-and-self-check.md) |
+| 外部副作用 | 设计边界；外部数据库、API、消息与上传文件不会随 guest 回退，业务需自行幂等或去重 | [第 47 章](47-api-semantics.md) |
+| 连接与在途调用 | 设计边界；跨 restore 的 TCP 连接需要重连，在途命令和文件请求可能被中断，已发送响应头的流会截断 | [第 47 章](47-api-semantics.md) |
+| 时间与随机状态 | 设计边界；单调时钟倒退，墙钟在成功返回前校正，用户态缓存的随机状态会回退、需按业务需要重新初始化 | [第 47 章](47-api-semantics.md) |
+| 生命周期与持久化 | 设计边界；checkpoint 仅在所属活沙箱当前这一代有效，不跨重启、迁移或原生 pause / resume；拷走目录也不能独立恢复。离场与持久化使用原生 snapshot | [第 47 章](47-api-semantics.md)、[第 12 章](12-state-and-lifecycle.md)、[第 31 章](31-native-cooperation-and-cost.md) |
+| 并发调用 | 已支持跨沙箱并发；同沙箱 checkpoint / restore / delete 串行，等待与中断按接口契约处理 | [第 47 章](47-api-semantics.md)、[第 42 章](42-concurrency-and-longrun.md) |
+| 删除与空间回收 | 已支持隐藏、合并与回收；有依赖的数据删除后不立即释放。滚动保留的收敛依赖脏页跟踪、合并启用且处理跟得上；字节上限检查当前占用，不是严格空间预留 | [第 47 章](47-api-semantics.md)、[第 51 章](51-configuration-and-capacity.md) |
 | 设备拓扑 | 设计边界；恢复要求快照与运行对象的拓扑一致，balloon / vsock / vhost-user block 明确拒绝 | [第 9 章](09-in-place-rollback.md) |
-| restore 失败 | 按提交点分级；多数失败保持沙箱可用，提交点后发生“撕裂”时只能销毁重建 | [第 11 章](11-failures-and-invariants.md)、[第 24 章](24-api-semantics.md) |
+| restore 失败 | 按提交点分级；多数失败保持沙箱可用，提交点后发生“撕裂”时只能销毁重建 | [第 11 章](11-failures-and-invariants.md)、[第 47 章](47-api-semantics.md) |
 
-可导出 checkpoint 或跨重启账本加载属于 [第 30 章](30-status-and-directions.md) 的可选增强，当前使用仍遵循上述生命周期契约；单独补齐账本加载不能恢复已消失的虚机与设备资源。
+可导出 checkpoint 或跨重启账本加载属于 [第 60 章](60-status-and-directions.md) 的可选增强，当前使用仍遵循上述生命周期契约；单独补齐账本加载不能恢复已消失的虚机与设备资源。
 
 ## 8. checkpoint 逻辑放在哪里
 

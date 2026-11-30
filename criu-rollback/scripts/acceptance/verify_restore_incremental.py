@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """验证 restore 之后的第一次 checkpoint 是增量，并且 restore 到这份增量时内存完全正确。
 
-背景（进程级手册第 12 章 §6）：CRIU 的 PID 复用检测会让 restore 出来的进程放弃父镜像、整个进程
+背景（手册第 23 章 §6）：CRIU 的 PID 复用检测会让 restore 出来的进程放弃父镜像、整个进程
 重新写出。gsd 在 restore 之后先清 soft-dirty，再为下一次 dump 建一个替身父目录（inventory 的
 dump 时刻改到恢复之后），使这一次也只写恢复之后改过的页。替身目录用错了的后果是 restore 出来的
 内存静默出错，所以这里每一轮都真的 restore 到这份增量并核对整块内存。

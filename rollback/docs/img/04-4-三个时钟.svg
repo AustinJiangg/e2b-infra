@@ -109,5 +109,5 @@
 <line x1="984.7" y1="660.0" x2="458.0" y2="718.0" stroke="#B4B2A9" stroke-width="1" stroke-dasharray="4 3"/>
 <line x1="1095.3" y1="660.0" x2="1372.0" y2="718.0" stroke="#B4B2A9" stroke-width="1" stroke-dasharray="4 3"/>
 <line x1="48" y1="790" x2="1552" y2="790" stroke="#E5E3DB" stroke-width="1"/>
-<text x="48.0" y="816.0" font-size="13" fill="#888780" text-anchor="start">注：键默认单位是毫秒，以 _mb 结尾的是 MB，以 _count 结尾的是计数；全部键的定义见第 27 章。排查时先看哪个时钟异常，就知道该往哪一层找。</text>
+<text x="48.0" y="816.0" font-size="13" fill="#888780" text-anchor="start">注：键默认单位是毫秒，以 _mb 结尾的是 MB，以 _count 结尾的是计数；全部键的定义见第 52 章。排查时先看哪个时钟异常，就知道该往哪一层找。</text>
 </svg>

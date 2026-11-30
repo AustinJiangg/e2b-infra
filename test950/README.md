@@ -94,7 +94,7 @@ bash test950.sh report
 |---|---|---|---|
 | quick | `run.sh smoke`：预检、SDK 自检、能力、FC 身份、59 项正确性 | `950.sh quick`：部署自检 + `verify_gsd.py` | 5 分钟（沙箱级 smoke 45 秒、进程级 5 秒，其余是两次切栈各约 70 秒） |
 | standard | `smoke` + `func`（16 个用例、兼容矩阵、SDK 异常语义）+ `perf` + `hdbss`（当前 order） | `acceptance` + `stress`，即 `950.sh all` 里的验收与四组压测 | 920B 32 分钟（func 18 分钟、perf 2 分钟、进程级验收 3.6 分钟、压测 3 分钟）。950 约 49 分钟（smoke 50 秒、func 18.5 分、perf 9 分、hdbss 4 分、进程级验收 3 分、压测 4 分，另有切栈和 netns 清理；perf 里的并发 N=16 因一次 300 s 超时多用了约 5 分钟） |
-| extended | 在 standard 之上加：<br>`special`：T18 重启、T21 四条注入、T37 两道配额，逐条改 env 并重启，共 8 次；<br>`hdbss --orders 1,9`；<br>`perf --full`：分档全表 3 遍；<br>`idle`：空闲后 restore，测法同沙箱级手册第 16 章 §7 | 在 standard 之上加 `stress-ext`：<br>八组压测各 1000 轮（含 enospc）；<br>多棵树、删文件密集各 3 个种子 200 轮，再各跑一次 1000 轮的容量耗尽（`*-capacity`）；<br>all、noworkers 各 5 个种子；<br>兼容矩阵（checkpoint → pause → resume → restore） | 1 小时 50 分（另加两次切栈）：沙箱级 func 18 分、special 9.5 分（重启 8 次）、perf --full 6 分、idle 9.5 分；进程级 stress-ext 51 分。950 上 hdbss 两项不再 SKIP，约多 20 分钟 |
+| extended | 在 standard 之上加：<br>`special`：T18 重启、T21 四条注入、T37 两道配额，逐条改 env 并重启，共 8 次；<br>`hdbss --orders 1,9`；<br>`perf --full`：分档全表 3 遍；<br>`idle`：空闲后 restore，测法同手册第 32 章 §7 | 在 standard 之上加 `stress-ext`：<br>八组压测各 1000 轮（含 enospc）；<br>多棵树、删文件密集各 3 个种子 200 轮，再各跑一次 1000 轮的容量耗尽（`*-capacity`）；<br>all、noworkers 各 5 个种子；<br>兼容矩阵（checkpoint → pause → resume → restore） | 1 小时 50 分（另加两次切栈）：沙箱级 func 18 分、special 9.5 分（重启 8 次）、perf --full 6 分、idle 9.5 分；进程级 stress-ext 51 分。950 上 hdbss 两项不再 SKIP，约多 20 分钟 |
 | long | `run.sh soak`：16 沙箱混合稳态与 16 沙箱滚动保留各占时长的 40%，再加 T36 全规模、串行 restore 5000 次，前后对比宿主资源 | `950.sh soak`：一个沙箱里按时长连续 checkpoint / restore / delete，前后对比宿主资源 | `--hours 0.25` 试跑 37 分钟（沙箱级 20 分、进程级 15 分）；默认 4 小时时两套共约 9 小时 |
 
 **extended 和 long 期间机器要独占**：
@@ -147,7 +147,7 @@ bash test950.sh report --file criu-stress-ext/deldense-capacity/RESULT --lines 0
   - 沙箱级看 `run.sh` 的退出码，等于 FAIL 项数；
   - 进程级看 `summary.json` 的 `verdict`；
   - 性能数字只记录，不判定。
-- 用途：数字填进两本手册的 950 章节，即沙箱级第 18、21、22 章，进程级第 22 章。
+- 用途：数字填进手册的 950 章节，即沙箱级第 39、42、56 章，进程级第 41 章。
 
 ## 5. 已知会 FAIL 的项
 
@@ -158,12 +158,12 @@ bash test950.sh report --file criu-stress-ext/deldense-capacity/RESULT --lines 0
 | `criu/stress-ext` | `compat_matrix` 的 B3、B4、B6/B7、E1 | 进程级 SDK 的 `Sandbox.connect` 没带 `E2b-Sandbox-Id` 头，代理以 `missing header` 打回 checkpoint 请求 | 已修（SDK `ec1558c94`）；920B 复验 OK 15 / REFUSED 1 / BROKEN 0 |
 | `criu/stress-ext` | `multitree-capacity` | 1000 轮把 snapshot store 涨到 guest 内存的九成，容量预检只要求放得下镜像，guest OOM 杀了用户进程 | 已修（gsd 预检要求 dump 后至少留 MemTotal 的 1/8）；920B 复验 PASS，无 OOM |
 | `criu/stress-ext` | `deldense-capacity` | 1000 轮把沙箱根盘写满。restore 杀掉用户进程之后，层切换要在内核里新建 `work/work` 目录，ENOSPC，只能报 `data_loss`（3～4 次） | 已修（gsd 常驻预留空间、杀进程前按 `f_bavail` 检查、根盘写满报 `resource_exhausted`）；这一组改用 `--capacity` 判据：只允许安全失败。920B 复验见下 |
-| `sandbox/perf` | 并发 `checkpoint_concurrent.py` | A 段 N=16 有 1 次 restore 客户端等满 300 s。根因在客户端：SDK 全部沙箱共用的 httpcore 连接池在连接总数超过 20 时，会关掉刚分给另一个线程的连接（沙箱级手册第 21 章 §2.3） | 已修（SDK keepalive 上限默认等于最大连接数）；920B 4800 次 restore 从 6 次失败降到 0 |
+| `sandbox/perf` | 并发 `checkpoint_concurrent.py` | A 段 N=16 有 1 次 restore 客户端等满 300 s。根因在客户端：SDK 全部沙箱共用的 httpcore 连接池在连接总数超过 20 时，会关掉刚分给另一个线程的连接（手册第 42 章 §2.3） | 已修（SDK keepalive 上限默认等于最大连接数）；920B 4800 次 restore 从 6 次失败降到 0 |
 | `sandbox/special` | `crtest T18` | `nomad job restart` 时 orchestrator 关网络池超过 job 的 30 s kill_timeout，被 SIGKILL；Firecracker 在自己的进程组里，没被带走，由 init 收养。RPM 版 orchestrator 不含 deltabox 分支里启动时清理遗留 Firecracker 的代码（`fc/orphans.go`），所以一直留着 | 已修（2026-11-17 修复版 RPM `2026.09-3`：orchestrator 启动时结束父进程为 init 的遗留 Firecracker）；920B 复验 T18 通过，FC 在新 orchestrator 起来时即被清掉 |
 
 `stress-ext` 里各组互不依赖，一组失败不影响其余组的结果。
 
-2026-11-18 起 `stress-ext` 的 `append` 组按容量耗尽判：修好"restore 之后的第一次 checkpoint 是全量"（进程级手册第 16 章 L-18）之后，guest 内的镜像区不再先满，这一组 1000 轮会把沙箱根盘写满；6 个 worker 是 restore 管不到的 root 进程、一直追加，盘满后 checkpoint 和 restore 都只能安全拒绝（L-19）。判据允许 `resource_exhausted` 和 worker 的 ENOSPC，`data_loss`、`internal`、内核报错、校验失败仍判失败。
+2026-11-18 起 `stress-ext` 的 `append` 组按容量耗尽判：修好"restore 之后的第一次 checkpoint 是全量"（手册第 27 章 L-18）之后，guest 内的镜像区不再先满，这一组 1000 轮会把沙箱根盘写满；6 个 worker 是 restore 管不到的 root 进程、一直追加，盘满后 checkpoint 和 restore 都只能安全拒绝（L-19）。判据允许 `resource_exhausted` 和 worker 的 ENOSPC，`data_loss`、`internal`、内核报错、校验失败仍判失败。
 
 **920B 2026-11-18 extended 实测**（2026-11-17 修复版 RPM `2026.09-3`，gsd `daae6968f`）：沙箱级 smoke、func（PASS 18 · SKIP 4）、perf（含 N=16 并发）、special（T18、T21 四条、T37 两道全过；T38 要带故障注入的 FC，不跑）、perf --full、idle 全部 PASS，hdbss 两项整档 SKIP；进程级 acceptance（含新加的 `restore_incremental`）、stress PASS；stress-ext 27 组：26 组按原判据 PASS，`append` 按上面的判据离线重判 PASS；兼容矩阵 OK 15 / REFUSED 1 / BROKEN 0。各步用时合计约 85 分钟（另有切栈）。
 
@@ -204,7 +204,7 @@ bash test950.sh report --file criu-stress-ext/deldense-capacity/RESULT --lines 0
 
 **基点前等 ext4 初始化。** 模板快照拍在 guest 的 ext4 把 inode 表后台清零完成之前，新沙箱启动后几秒内会额外往根盘写约 60 MiB。脚本在拍基点前等这个后台线程（`ext4lazyinit`）退出，等了几秒记在基点那一行；这样 restore 回基点不会重做清零，filewait 组测到的只是文件本身。2026-11-19 起 orchestrator 建模板时已把 inode 表清零，用新版建的模板没有这个线程，等待时间为 0；脚本仍保留这一步，兼容旧模板。每轮开头还记录宿主条件：NUMA 节点与大小、`kernel.numa_balancing`、宿主 THP、内核命令行。
 
-一次测量是：改写 → checkpoint A → 再改写 → checkpoint B → restore 回基点 → 校验内存 SHA256 与文件 → 删掉 A、B。A 紧跟在上一次 restore 之后，B 紧跟在 A 之后，汇总表分两列给出：进程级 restore 之后的第一次 checkpoint 曾经总是全量（CRIU 的 PID 复用检测，进程级手册第 16 章 L-18，gsd `daae6968f` 起已修复为增量），分两列可以核对修复是否生效；沙箱级两者都是增量。每个沙箱的第一次不计入统计（首次 restore 偏慢），基点全量单列。每次都记客户端墙钟、服务端 `total`（进程级取 gsd 分段，沙箱级读宿主上的 `timings.json`）和产物字节。
+一次测量是：改写 → checkpoint A → 再改写 → checkpoint B → restore 回基点 → 校验内存 SHA256 与文件 → 删掉 A、B。A 紧跟在上一次 restore 之后，B 紧跟在 A 之后，汇总表分两列给出：进程级 restore 之后的第一次 checkpoint 曾经总是全量（CRIU 的 PID 复用检测，手册第 27 章 L-18，gsd `daae6968f` 起已修复为增量），分两列可以核对修复是否生效；沙箱级两者都是增量。每个沙箱的第一次不计入统计（首次 restore 偏慢），基点全量单列。每次都记客户端墙钟、服务端 `total`（进程级取 gsd 分段，沙箱级读宿主上的 `timings.json`）和产物字节。
 
 汇总里另有三样用来分析"快在哪一段"的内容：
 

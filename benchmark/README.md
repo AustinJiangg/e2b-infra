@@ -303,4 +303,4 @@ ln -s ../../benchmark/.env rollback/scripts/.env
 python3 native_snapshot_tiers.py --mode pause --env-file .env --out result.json
 ```
 
-`--smoke` 只跑 0、16 两档；`--tiers`、`--passes`、`--iters`、`--template` 调整档位、样本数和模板。默认的 `--mode both` 同时跑两种路径。结果 JSON 里 `snapshot_ms` 在 pause 模式下就是 pause 耗时。结果解读见手册第 18 章 §9 与附录 B §13.4。
+`--smoke` 只跑 0、16 两档；`--tiers`、`--passes`、`--iters`、`--template` 调整档位、样本数和模板。默认的 `--mode both` 同时跑两种路径。结果 JSON 里 `snapshot_ms` 在 pause 模式下就是 pause 耗时。结果解读见手册第 39 章 §9 与附录 B §13.4。

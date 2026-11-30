@@ -167,5 +167,5 @@
 <rect x="48.0" y="943.5" width="1504.0" height="40.0" rx="8" fill="#FAECE7" stroke="#D85A30" stroke-width="0.8"/>
 <text x="800.0" y="969.5" font-size="14.5" fill="#712B13" font-weight="600" text-anchor="middle">再叠加原生 Checkpoint RPC 会重建沙箱、工作集要重新缺页换入：两次 snapshot 之间什么都没做，增量下限也约等于整个常驻工作集</text>
 <line x1="48" y1="1019.5" x2="1552" y2="1019.5" stroke="#E5E3DB" stroke-width="1"/>
-<text x="48.0" y="1045.5" font-size="13" fill="#888780" text-anchor="start">注：本方案不走 uffd 判据，也不需要沙箱内存由 uffd 托管。原生 pause 路径上的这个问题在本书交付的代码里已经修复，改法见第 14 章。</text>
+<text x="48.0" y="1045.5" font-size="13" fill="#888780" text-anchor="start">注：本方案不走 uffd 判据，也不需要沙箱内存由 uffd 托管。原生 pause 路径上的这个问题在本书交付的代码里已经修复，改法见第 30 章。</text>
 </svg>

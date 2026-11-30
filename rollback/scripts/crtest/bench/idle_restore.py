@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""空闲之后的 restore：按手册第 16 章 §7 的测法，看 restore（及其前的 checkpoint）是否随空闲时长变慢。
+"""空闲之后的 restore：按手册第 32 章 §7 的测法，看 restore（及其前的 checkpoint）是否随空闲时长变慢。
 
 同一沙箱串行。先铺现场、拍 cpA 作目标，然后每一臂循环：
     sleep T 秒 → checkpoint cpB → restore cpA（逐项验现场）→ 删 cpB
@@ -12,9 +12,9 @@ T 取 0 / 0.5 / 2 / 5 / 10 秒。另两组对照各拆一个变量：
 `serial_restore.py` 是背靠背连续 restore，没有中间那次 checkpoint，在它外面加 sleep 不等于空闲后 restore。
 
 cpB 用 record_scene=False 拍：取现场要在 guest 里执行命令，会打断空闲。restore 之后的逐项校验
-在计时之外。920B 上的同口径结果见手册第 20 章 §3.2。
+在计时之外。920B 上的同口径结果见手册第 36 章 §3.2。
 
-判据：restore 全部成功、现场全部一致即退出码 0。耗时只记录不判失败（同手册第 20 章 §1.1 的口径）。
+判据：restore 全部成功、现场全部一致即退出码 0。耗时只记录不判失败（同手册第 36 章 §1.1 的口径）。
 
 用法：
     python3 bench/idle_restore.py --outdir /tmp/idle                  # 默认每臂 30 次（10 秒那一臂 20 次），约 15 分钟
@@ -158,7 +158,7 @@ def run(ctx):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="空闲之后的 restore（手册第 16 章 §7 的测法）")
+    ap = argparse.ArgumentParser(description="空闲之后的 restore（手册第 32 章 §7 的测法）")
     common.add_common_args(ap)
     ap.add_argument("--arms", default="0,0.5,2,5,10,nockpt,busy",
                     help="要跑的臂，逗号分隔（默认全部：0,0.5,2,5,10,nockpt,busy）")

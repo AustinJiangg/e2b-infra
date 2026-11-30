@@ -166,7 +166,7 @@ pub struct RollbackResponse {
 ```
 
 端点的主体是九个阶段加一个提交点（第十步"踢设备"在随后的 resume 里），见 [第 9 章](09-in-place-rollback.md)；
-各计时与计数字段如何进入 orchestrator 的计时键见 [第 27 章](27-observability.md)。这里只说接口层面的决定。
+各计时与计数字段如何进入 orchestrator 的计时键见 [第 52 章](52-observability.md)。这里只说接口层面的决定。
 
 ### 3.1 `resume_vm: false`
 
@@ -257,7 +257,7 @@ defer httpClient.CloseIdleConnections()
 | 细节 | 理由 |
 |---|---|
 | **禁用 keep-alive**（`fc/rollback.go:121`、:241） | Firecracker 的 API server 有并发连接上限。这个 client 每次调用新建，池化连接会一直开到 transport 被回收 —— 回滚够多次就用光上限，此后每次都是 503 |
-| **client 自己不设超时**（`Timeout: 0`，:126、:244） | 时限由调用方的 context 统一给（`CHECKPOINT_FC_CALL_TIMEOUT`，见 [第 26 章](26-configuration-and-capacity.md)）；transport 里再藏一个固定值，两者不一致时它会悄悄胜出 |
+| **client 自己不设超时**（`Timeout: 0`，:126、:244） | 时限由调用方的 context 统一给（`CHECKPOINT_FC_CALL_TIMEOUT`，见 [第 51 章](51-configuration-and-capacity.md)）；transport 里再藏一个固定值，两者不一致时它会悄悄胜出 |
 
 rollback 调用超时按撕裂处理（`internal/sandbox/checkpoint.go:633`，`RollbackInPlace`）：主机放弃等待时，说不清 Firecracker 停在提交点的哪一侧 ——
 它可能已经把半个回滚集写进了活的 guest 内存。恢复运行这样一个 guest，会让它把一个说不清的状态写进磁盘。
@@ -295,7 +295,7 @@ std::fs::write(path, serialize_dirty_bitmap(&words, page_size, total_pages))?;
 这就是这个端点存在的理由：它让稀疏物化文件这个设计成立。
 
 orchestrator 还在两处用它（都服务于"自启动以来脏页集"，这个集合是 checkpoint 之后再做原生 pause 的正确性前提，
-见 [第 14 章 §9](14-native-precise-increment.md#9-与-checkpoint-叠加累积位图)、[第 15 章 §7](15-native-cooperation-and-cost.md#7-checkpoint-之后做原生-pause-的正确性前提)）：
+见 [第 30 章 §9](30-native-precise-increment.md#9-与-checkpoint-叠加累积位图)、[第 31 章 §7](31-native-cooperation-and-cost.md#7-checkpoint-之后做原生-pause-的正确性前提)）：
 
 - **全量 checkpoint 拍之前**导出一次活跃脏图（`internal/sandbox/checkpoint.go` — `createEpoch.beforeSnapshot`）。
   全量快照的侧车是全 1，对"自启动以来写过哪些页"毫无信息量；而沙箱的**第一个** checkpoint 总是全量，所以必须在拍之前另要一份。
@@ -399,7 +399,7 @@ if r := numPages % 64; r != 0 {
 
 ## 6. 版本配对
 
-**orchestrator 与 Firecracker 必须成对交付。** 两者出自同一个代码仓库的同一个版本（`packages/` 与 `firecracker/`，代码基准见 [README](README.md)），部署前核对见 [第 25 章](25-build-and-self-check.md)。
+**orchestrator 与 Firecracker 必须成对交付。** 两者出自同一个代码仓库的同一个版本（`packages/` 与 `firecracker/`，代码基准见 [README](README.md)），部署前核对见 [第 49 章](49-build-and-self-check.md)。
 
 配错的后果：
 

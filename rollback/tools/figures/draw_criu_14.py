@@ -99,4 +99,4 @@ c.summary("各操作是否放行", [
 c.end()
 d.footer("注：/health 始终返回 HTTP 200，degraded 时 body 是 {\"reason\":\"...\",\"status\":\"degraded\"}；"
          "探活据此重启对 fatal 没有帮助，对另外两类有害。")
-d.save(out("criu", "14-1-提交点与三类degraded"))
+d.save(out("criu", "25-1-提交点与三类degraded"))

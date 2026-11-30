@@ -1,4 +1,4 @@
-"""第 16 章配图：16-1 三层测试与测试矩阵，各层回答什么问题。"""
+"""第 32 章配图：16-1 三层测试与测试矩阵，各层回答什么问题。"""
 from common import *  # noqa: F401,F403
 
 
@@ -19,10 +19,10 @@ def fig1():
                   ("rollback/scripts/acceptance/", "六个单文件脚本，互不依赖；外加 rolling_keep10.py"),
                   ("rollback/scripts/crtest/、dev/", "crtest 20 个用例 + 基准；dev 是共享 lib.py 的工具箱")],
           links=[None, None, None])
-    c.row("怎么跑", [("在代码仓库里单独跑", "950 测试部署的构建只做 go build，不跑单测（第 29 章）"),
+    c.row("怎么跑", [("在代码仓库里单独跑", "950 测试部署的构建只做 go build，不跑单测（第 58 章）"),
                    ("单文件拷到目标机就能跑", "rolling_keep10.py 要和 checkpoint_concurrent.py 一起拷"),
                    ("一站式入口 rollback/scripts/950/run.sh", "smoke、hdbss 等档")], links=[None, None, None])
-    c.row("矩阵里的行", [Note("不进测试矩阵", "守着的不变量见第 11、29 章"),
+    c.row("矩阵里的行", [Note("不进测试矩阵", "守着的不变量见第 11、58 章"),
                        ("checkpoint_verify.py：59 项", "checkpoint_concurrent.py：A/B 短时并发、D 段长稳；compat_matrix.py：原生生命周期兼容"),
                        ("correctness.py、pause_verify.py、loop.py、hdbss_evidence.py",
                         "crtest T11–T41（含 T36、T39、T40、T41）、sdktests")], links=[None, None, None])
@@ -40,8 +40,8 @@ def fig1():
     ])
     c.end()
     d.callout("正确性可以远程验，性能必须上宿主机；远程跑出的耗时缺条件标签，不允许引用（§4）", "coral")
-    d.footer("注：测试矩阵只记各项在 920B、950 上的状态，数字见第 17～21 章；默认功能回归通过不代表未运行的重启 / 注入项也通过。")
-    d.save(out("rollback", "16-1-三层测试与测试矩阵"))
+    d.footer("注：测试矩阵只记各项在 920B、950 上的状态，数字见第 34、36、39、40、42 章；默认功能回归通过不代表未运行的重启 / 注入项也通过。")
+    d.save(out("rollback", "32-1-三层测试与测试矩阵"))
 
 
 if __name__ == "__main__":

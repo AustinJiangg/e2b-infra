@@ -102,4 +102,4 @@ d.flow([
 
 d.footer("注：脚本对大多数挂载失败是“尽力而为”的（|| true），不中途退出；全部输出写到 /dev/kmsg，前缀 [overlay-init]。"
          "沙箱从快照恢复时不会再运行这个脚本。")
-d.save(out("criu", "06-1-overlay-init装配根文件系统"))
+d.save(out("criu", "17-1-overlay-init装配根文件系统"))

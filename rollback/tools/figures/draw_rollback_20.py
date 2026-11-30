@@ -1,8 +1,8 @@
 """20 章的数据图（920B）。
 
-- 图 20-1：§2.2 混合档与 §2.3 纯内存 / 纯文件 / 只读的 checkpoint、restore p50 / p99（新 920B）。
+- 图 36-1：§2.2 混合档与 §2.3 纯内存 / 纯文件 / 只读的 checkpoint、restore p50 / p99（新 920B）。
   数据集中在下面的 MIX_TIERS、PURE_TIERS、JUDGE_LINES，以后重测只改这几个常量。
-- 图 20-2：§6 体积修复前后（旧 920B），数字取自 §6.1 与 §6.3 的表格。
+- 图 36-2：§6 体积修复前后（旧 920B），数字取自 §6.1 与 §6.3 的表格。
   颜色：修复前（驻留判据导出）coral，修复后（4 KiB 写跟踪差分）teal。
 
 本文件还提供三个通用面板，供 draw_rollback_19.py、draw_rollback_21.py、draw_criu_D.py、draw_criu_E.py 复用：
@@ -16,8 +16,8 @@ from common import *  # noqa: F401,F403
 from chart_kit import col, nice_ticks, GRID, AXIS
 from diagram_kit import RAMPS, INK, SUB, MUTED, text_w
 
-# ---------------------------------------------------------------- 图 20-1 的数据
-# 来源：rollback/docs/20-920b-performance.md §2.2 表（第 66～75 行）。客户端墙钟 ms。
+# ---------------------------------------------------------------- 图 36-1 的数据
+# 来源：rollback/docs/36-920b-performance.md §2.2 表（第 66～75 行）。客户端墙钟 ms。
 # (名义改动, n, checkpoint p50, checkpoint p99, restore p50, restore p99)
 MIX_TIERS = [
     ("0 MB", 100, 14.9, 19.5, 18.1, 23.8),
@@ -249,7 +249,7 @@ def range_legend(d, items, ramp="amber"):
     d.y = y + 12
 
 
-# ---------------------------------------------------------------- 图 20-1
+# ---------------------------------------------------------------- 图 36-1
 def fig_tiers():
     d = Chart()
     d.header("920B 分档：checkpoint 与 restore 随改动量的 p50 / p99",
@@ -277,10 +277,10 @@ def fig_tiers():
                 100, [0, 20, 40, 60, 80, 100], tick_fmt=ms)
     d.footer("注：全量 checkpoint（每遍首次，n = 3，服务端 total 433–445 ms、墙钟 630–670 ms）单列、不参与判定，图中未画。"
              "只读触碰 192 MB 档的内存差分 23.06 MB、盘层 0.71 MB。混合档“内存差分”大于名义内存份，因为文件那份经过 guest 页缓存，同时进了内存差分。")
-    d.save(out("rollback", "20-1-920B分档checkpoint与restore"))
+    d.save(out("rollback", "36-1-920B分档checkpoint与restore"))
 
 
-# ---------------------------------------------------------------- 图 20-2
+# ---------------------------------------------------------------- 图 36-2
 def fig_volume():
     d = Chart()
     d.header("修复后导出等于写跟踪位图：只读 192 MiB 从 358 降到 12.7 MiB",
@@ -308,7 +308,7 @@ def fig_volume():
           ("lin", 500), ticks=[0, 100, 200, 300, 400, 500], tick_fmt=lambda t: f"{t:g} MB", note_w=120)
     d.footer("注：修复前 memfile 恒在 440 MB 上下，是因为每档恢复后脚本把 192 MB 负载读一遍验证，这些页每代都被换入、被判脏；"
              "修复后 memfile 等于该档写入量加二三十 MB 本底。修复后的 4 KiB 写跟踪位图与导出逐行相等。950 只有修复前一轮，形状相同，数字见正文。")
-    d.save(out("rollback", "20-2-体积修复前后"))
+    d.save(out("rollback", "36-2-体积修复前后"))
 
 
 if __name__ == "__main__":

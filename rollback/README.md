@@ -4,12 +4,13 @@
 
 ## 当前手册
 
-当前手册为六篇、30章、五个附录，配图随正文。950为实测主线，920B性能与平台差异在第20章，920B详细数据和工程修复案例在附录。
+当前手册为九篇、60章、八个附录（沙箱级与进程级合为一本），配图随正文。950为实测主线，沙箱级920B性能与平台差异在第36章，920B详细数据和工程修复案例在附录。
 
 - [手册首页与完整目录](docs/README.md)
 - [交付范围、版本与阅读方法](docs/01-delivery-and-reading.md)
-- [功能结果](docs/17-functional-verification.md)、[950性能与HDBSS](docs/18-950-performance.md)、[原生pause / resume分档](docs/19-native-pause-resume.md)、[920B性能与平台差异](docs/20-920b-performance.md)、[并发与长跑](docs/21-concurrency-and-longrun.md)、[验收与结论边界](docs/22-acceptance.md)
-- [配置与容量](docs/26-configuration-and-capacity.md)、[测试环境与工具](docs/E-environment-and-tools.md)
+- [功能结果](docs/34-functional-verification.md)、[950性能与HDBSS](docs/39-950-performance.md)、[原生pause / resume分档](docs/40-native-pause-resume.md)、[920B性能与平台差异](docs/36-920b-performance.md)、[并发与长跑](docs/42-concurrency-and-longrun.md)、[验收与结论边界](docs/56-acceptance.md)
+- [配置与容量](docs/51-configuration-and-capacity.md)、[测试环境与工具](docs/H-environment-and-tools.md)
+- 进程级：[问题与定位](docs/13-problem-and-scope.md)、[950 结果](docs/41-950-results.md)、[与沙箱级的对比](docs/44-sandbox-vs-process-level.md)、[部署](docs/50-deployment.md)
 - [920B详细结果](docs/B-920b-results.md)、[工程修复案例](docs/C-evolution-and-cases.md)
 - [950 测试结果摘要](evidence/950/README.md)
 - [面向客户与管理者的价值解读文章](articles/sandbox-rollback.md)、[文章构建与阅读说明](articles/README.md)

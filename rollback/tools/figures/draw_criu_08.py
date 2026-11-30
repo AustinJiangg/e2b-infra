@@ -105,4 +105,4 @@ for i, a, b, ramp, name, what in locks:
 d.y = post_bot
 d.footer("注：运行时代码凡是要用 numlayer 约束 layers[] 下标的，都经 ovl_layers_snapshot() 读；"
          "只有 layers[0]（upper 的 mount）可以不经快照直接读，因为任何一个层数组都至少有一项。")
-d.save(out("criu", "08-1-一次ioctl的阶段与锁"))
+d.save(out("criu", "19-1-一次ioctl的阶段与锁"))

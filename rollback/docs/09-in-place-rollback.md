@@ -11,7 +11,7 @@
 
 ### 1.1 重建：新进程加载快照
 
-这是 Firecracker 的标准恢复路径，也是 e2b 原生 resume 用的那条（[第 13 章](13-native-snapshot.md)）：
+这是 Firecracker 的标准恢复路径，也是 e2b 原生 resume 用的那条（[第 29 章](29-native-snapshot.md)）：
 
 ![冷重建与原地回滚：哪些对象保留、哪些重建](img/09-1-冷重建与原地回滚.svg)
 
@@ -287,7 +287,7 @@ guest 恢复后第一次收包就会报 `id N is not a head!`、RX 永久卡死�
   写回之前，`programmed_tap_offload`（`rollback.rs:1232`）先按活设备当时的 `acked_features` 算出 tap 现有的标志；
   回退后的标志与它相同时不调 `TUNSETOFFLOAD`，设备之前没激活过、或者 guest 在 checkpoint 之后重协商过时才调（`tap_offload_needs_reprogram`，`rollback.rs:1253`）。
   正常情况下 guest 只在启动时协商一次，这个 ioctl 什么都不改，却要拿宿主全局的 `rtnl_lock`；宿主在增删网络命名空间时它要排队，
-  920B 上实测 `fc_devices` 从 0.1 ms 涨到 p50 97 ms、p99 225 ms（[第 28 章 §16](28-troubleshooting.md#16-宿主增删网络命名空间时-restore-变慢)）。
+  920B 上实测 `fc_devices` 从 0.1 ms 涨到 p50 97 ms、p99 225 ms（[第 54 章 §16](54-troubleshooting.md#16-宿主增删网络命名空间时-restore-变慢)）。
 
 **有意不回滚**的两样，保留活对象，并在日志里明说：
 
@@ -382,7 +382,7 @@ orchestrator 侧（`internal/sandbox/checkpoint.go` — `RollbackInPlace`）对�
 Firecracker 以 `rollback-fault-inject` 特性构建时，`FC_ROLLBACK_FAULT_INJECT=post_commit` 在阶段 5 与阶段 6 之间注入一个 `RollbackError::Gic`
 （与真实的阶段 6 失败是同一个变体，下游看到的是逐字节相同的提交点后失败；生产构建里这段代码与字符串都不存在，`rollback.rs:195-258`）；
 orchestrator 的 `RollbackInPlace` 接受一个 `afterCommit` 回调，生产路径从不传它。完整的失败分级见 [第 11 章](11-failures-and-invariants.md)，
-错误码与 SDK 异常见 [第 24 章](24-api-semantics.md)。
+错误码与 SDK 异常见 [第 47 章](47-api-semantics.md)。
 
 ## 6. 计时与回报
 
@@ -405,7 +405,7 @@ pub struct RollbackResponse {
   orchestrator 不读 Firecracker 的 metrics 文件，所以这些计数只能搭应答回来；
 - orchestrator 把它们摊平进自己的 timings：`fc_validate`、`fc_quiesce`、`fc_bitmap`、`fc_memory`、`fc_vcpus`、`fc_gic`、`fc_devices`、`fc_total`，
   以及 `fc_vcpu_mmio_drained_count`（Firecracker 不回报时这个键整个缺席，以区分"没报"和"为 0"）。理由是 Firecracker 这一段是冻结窗口的主体，
-  把它留成一个不透明的总数，就等于放弃了定位问题的能力。各键定义见 [第 27 章](27-observability.md)，实测分布见 [第 18 章](18-950-performance.md)；
+  把它留成一个不透明的总数，就等于放弃了定位问题的能力。各键定义见 [第 52 章](52-observability.md)，实测分布见 [第 39 章](39-950-performance.md)；
 - `restored_pages` 是"本次回退了多少"的直接度量，可与回滚集大小对照，对不上说明契约出了问题。
 
 回滚后 Firecracker 还会按 info 级别逐设备记一行队列位置（`log_queue_diagnostics`），用途见 [第 10 章 §7](10-device-network-time.md#7-为什么要有逐设备的诊断日志)。

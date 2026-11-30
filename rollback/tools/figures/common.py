@@ -1,4 +1,4 @@
-"""两本手册配图的公共设置。每个 draw_*.py 先 `from common import *`。
+"""手册配图的公共设置。每个 draw_*.py 先 `from common import *`。
 
 - 讲解图用 Diagram，数据图用 Chart（见 kit/）。
 - 颜色含义两本书统一：
@@ -23,8 +23,9 @@ chart_kit.ALIASES.update(sandbox="teal", native="coral", process="purple", commo
                          p950="blue", p920b="amber")
 
 REPO = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
+# 两本手册已合成一本，进程级的图也放在 rollback/docs/img；"criu" 只是脚本里沿用的分组名
 IMG = {"rollback": os.path.join(REPO, "rollback", "docs", "img"),
-       "criu": os.path.join(REPO, "criu-rollback", "docs", "img")}
+       "criu": os.path.join(REPO, "rollback", "docs", "img")}
 
 
 def out(book, name):

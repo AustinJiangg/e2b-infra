@@ -72,7 +72,7 @@ bytearray，且进程大小随档位一起变），并列时分不开"改动量"
 一次测量：改写 → checkpoint A（计时）→ 再改写 → checkpoint B（计时）→ restore 回基点（计时）→
 校验内存 SHA256 与文件 → 删掉 A、B。A 紧跟在上一次 restore 之后，是"restore 之后的 checkpoint"；
 B 紧跟在 A 之后，是"连续的 checkpoint"。两者分开列：进程级 restore 之后的第一次 checkpoint
-曾经是全量（CRIU 的 PID 复用检测，进程级手册第 16 章 L-18，gsd daae6968f 起修复为增量），
+曾经是全量（CRIU 的 PID 复用检测，手册第 27 章 L-18，gsd daae6968f 起修复为增量），
 分开列可以核对修复是否生效。基点是每个沙箱改写之前的一次全量 checkpoint，单列不进统计。
 
 记录：客户端墙钟；服务端分段（进程级取 SDK 返回的 gsd 分段，沙箱级读宿主上

@@ -182,7 +182,7 @@ restore 路径上不开也不关 socket —— 关闭 netfilter netlink socket �
 （`EINVAL`、`EOPNOTSUPP` 等）清扫器在本进程内记住这一点，此后一律走整表路径。
 
 每批的开销分解进 restore 的计时：`conntrack_host_queue`（等在途清扫）、`conntrack_host_sweep`（覆盖本次的那次清扫）、
-`conntrack_host_batch_count`、`conntrack_host_entries_count`。定义见 [第 27 章](27-observability.md)；
+`conntrack_host_batch_count`、`conntrack_host_entries_count`。定义见 [第 52 章](52-observability.md)；
 并发与长跑下宿主表的增长、合批与改算法前后的对比见 [附录 C 的“conntrack 清理”案例](C-evolution-and-cases.md)。
 
 注意这个代价与**整张宿主表**成正比，不是与本沙箱或全部沙箱的条目数成正比：宿主表里还有本机其他进程的连接，920B 长跑里约 95% 的条目与沙箱无关（lo:80 的 `TIME_WAIT`、本机 DNS）。宿主上其他流量一多，restore 的 `conntrack_bg` 就跟着变长，数据与根因见 [附录 C 的“conntrack 清理”案例](C-evolution-and-cases.md)。
@@ -231,7 +231,7 @@ if s.dropConnections != nil {
 ### 4.7 对使用方的结论
 
 restore 会作废该沙箱上**全部跨越回滚的 TCP 连接**，同节点其他沙箱不受影响，restore 之后新建的连接不受影响。
-面向使用方的完整说明与调用方看到的错误形态（unary 的 409、流式的传输层错误）在 [第 24 章](24-api-semantics.md)。
+面向使用方的完整说明与调用方看到的错误形态（unary 的 409、流式的传输层错误）在 [第 47 章](47-api-semantics.md)。
 
 ## 5. 时间
 
@@ -254,7 +254,7 @@ err := waitForEnvd(ctx)   // 即 sbx.WaitForEnvdAfterRestore(ctx, envdRestoreTim
 
 **对验收判据的影响。**「恢复后心跳进程还在跑」不能用「时间戳在推进」或「tick 速率正常」判：墙钟在恢复瞬间跳变，
 单调时钟被拨回，基于它的速率会得到荒谬的值。验收脚本的活性判据因此只断言**心跳计数在增长**，不对时间做任何假设
-（[第 16 章](16-test-methodology.md)）。这一条是「先想清楚语义、再写测试」的典型：若按直觉用时间判活，
+（[第 32 章](32-test-methodology.md)）。这一条是「先想清楚语义、再写测试」的典型：若按直觉用时间判活，
 测试会在一个完全正确的 restore 上报失败。
 
 反过来，时间倒退也是有用的证据：验收里心跳进程在多代 checkpoint / restore 之间保持**同一个 PID 和同一个启动时刻**，
@@ -282,7 +282,7 @@ avail / used 是按设备读环的方式从已回滚的 guest 内存里读出来
 需要对比「回滚前」与「回滚后」时调高日志级别即可。这类日志的价值在于**罕见故障只有一次现场**：一个几百次才复现一次的挂死，
 如果现场只有「沙箱没反应」，基本无从下手；有了这一行，至少能分清是设备没往下走，还是 guest 没往下走。
 
-按症状排查的步骤（连接挂死、RX 卡死、串口卡住等）见 [第 28 章](28-troubleshooting.md)。
+按症状排查的步骤（连接挂死、RX 卡死、串口卡住等）见 [第 54 章](54-troubleshooting.md)。
 
 ## 8. 检查表：还有哪些地方可能有同类问题
 

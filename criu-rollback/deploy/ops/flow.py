@@ -528,7 +528,7 @@ def print_overview(run):
     print("细节（各自打印到终端）：")
     for part, what in (("acceptance", "性能三轮分档表与各项日志末尾"), ("stress", "四组压测摘要，失败组的错误样本"),
                        ("smoke", "冒烟各项日志末尾"), ("netcheck", "网络比对全文"), ("log", "全流程日志末尾"),
-                       ("handbook", "手册第 22 章要填的数")):
+                       ("handbook", "手册第 41 章要填的数")):
         print("  bash criu-rollback/deploy/950.sh report %-10s # %s" % (part, what))
 
 

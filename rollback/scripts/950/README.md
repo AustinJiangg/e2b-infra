@@ -152,7 +152,7 @@ bash run.sh perf                           # ≤ 40 分钟：性能分档、长�
 | 客户端凭据拿得到 | `grep -c E2B_API_KEY ../../../benchmark/.env` 回 1（没有就 `cd ../../../benchmark && bash sync-env.sh` 生成） | `run.sh` 开头会打 `!! E2B_API_KEY 没有值`，随后建沙箱失败 |
 | 要用的解释器装了带 checkpoint 覆盖层的 e2b | 在 `build.sh -i` 装 SDK 的那个环境里 `python3 /opt/e2b-infra/dep/e2b-sdk-checkpoint/install.py --check`，同一个解释器再用 `--python "$(command -v python3)"` 传给 `run.sh` | smoke 第 2 项就会 FAIL |
 | 模板 `base` 已经建好 | `nomad job status` 里 template-manager 在跑，且建过一次模板 | 每个用例开头建沙箱就失败 |
-| 留存模板 `base` 的实际规格 | 用 `GET /templates` 记录 `cpuCount` / `memoryMB` / `diskSizeMB`；同时记录 guest 与部署身份 | 按[测试口径](../../docs/16-test-methodology.md)与[950 分档条件](../../docs/18-950-performance.md)判读，不从 920B 默认规格推定 950 未回传字段 |
+| 留存模板 `base` 的实际规格 | 用 `GET /templates` 记录 `cpuCount` / `memoryMB` / `diskSizeMB`；同时记录 guest 与部署身份 | 按[测试口径](../../docs/32-test-methodology.md)与[950 分档条件](../../docs/39-950-performance.md)判读，不从 920B 默认规格推定 950 未回传字段 |
 | 在**宿主机上**跑，且是 root | `id -u` 回 0 | 读不到服务端分段计时与产物目录，T32 会判失败、性能表会缺列 |
 
 `benchmark/.env` 由 `benchmark/sync-env.sh` 生成：它从 `/root/.e2b/config.json`
@@ -180,7 +180,7 @@ bash run.sh smoke --python "$(command -v python3)"   # 在 build.sh -i 装 SDK �
 | `perf` | ≤ 40 分钟 | 分档基准（短表）+ 达标判定、单沙箱串行 restore 长尾 n=100、并发 A/B 段。加 `--full` 改跑分档全表 3 遍（约 60 分钟） | 4 项无 FAIL，且达标表里各档 p50 在线内 |
 | `hdbss` | 约 4 分钟（每个 order；扫描时每个 order 另加约 1 分钟重启） | HDBSS 证据（L1 / L2 / L3 + order 核实）、写密集基准、汇总表；`--orders` 扫 buffer 大小（见 [§2.4](#24-hdbss)） | 无 FAIL：checkpoint / restore 没失败、md5 一致、order 核实生效；性能数字不判。后端不是 `hdbss` 时整档 SKIP |
 | `special` | 920B 上约 25 分钟 | T18 重启、T21 四条故障注入、T37 两道配额闸。逐条给 nomad job 的 task 加一个 env 并重启（共 8 次），每次等 API 接单再跑用例；全部跑完、中途失败或 Ctrl-C 都把 job 恢复成开跑前的定义。必须带 `--allow-restart`；机器上还有沙箱时还要 `--kill-sandboxes-ok`。T38 要特制的 FC，这里判 SKIP | 无 FAIL；SUMMARY 末尾「改 env 重启与 job 恢复」一节写明恢复结果 |
-| `idle` | 约 15 分钟 | 空闲之后的 restore：`crtest/bench/idle_restore.py`，按手册第 16 章 §7 的测法循环「空闲 T 秒 → checkpoint cpB → restore cpA → 删 cpB」，T = 0 / 0.5 / 2 / 5 / 10 s，另加「不拍 cpB」与「guest 忙循环」两组对照；每次 restore 后逐项校验 | restore 全部成功、现场一致；耗时只记录 |
+| `idle` | 约 15 分钟 | 空闲之后的 restore：`crtest/bench/idle_restore.py`，按手册第 32 章 §7 的测法循环「空闲 T 秒 → checkpoint cpB → restore cpA → 删 cpB」，T = 0 / 0.5 / 2 / 5 / 10 s，另加「不拍 cpB」与「guest 忙循环」两组对照；每次 restore 后逐项校验 | restore 全部成功、现场一致；耗时只记录 |
 | `soak` | `--hours N`，默认 8 | 混合稳态 D 段与滚动保留 keep 10 各 16 个沙箱、各占总时长的 40%；T36 全规模（16 沙箱 × 1800 秒）；串行 restore 5000 次。前后各记一次宿主资源（内存、netns、nat 规则、conntrack、orchestrator RSS 与 fd、产物目录），写进 `resources.md` | 各项无 FAIL；资源只记录不判 |
 | `long` | 不自动跑 | 只打印清单与命令（见 [§6](#6-长测清单)）；其中的大部分已由 `soak` 自动跑 | — |
 
@@ -316,7 +316,7 @@ orchestrator，所以换 order 必须改 nomad job 的 env 并重启：
 - 扫完、中途某一步失败、或者 Ctrl-C，都会把留底的定义原样提交回去，并在 `SUMMARY.md` 的「order 扫描与 job 恢复」
   一节写明：测完了哪些 order、启动命令与 Env 和扫描前是否完全相同、现在进程环境里的 `FC_HDBSS_ORDER`。
   恢复失败时那一节会给出手工恢复的命令。
-- 每重启一次会多漏一池网络槽位（手册第 28 章 §9），扫完按那一节判断要不要清。
+- 每重启一次会多漏一池网络槽位（手册第 54 章 §9），扫完按那一节判断要不要清。
 - 内核不接受的 order 会让 HDBSS 启用失败、Firecracker 静默退回写保护；这时基准看到后端不是 `hdbss`，那个 order 判 SKIP。
 
 **在没有 HDBSS 的机器上**（例如 920B，后端是 `kvm-wp`）：默认整档 SKIP，不建沙箱、不重启。
@@ -441,7 +441,7 @@ $PY ../acceptance/checkpoint_concurrent.py --stages D --soak-sandboxes 8 --soak-
 $PY ../acceptance/checkpoint_concurrent.py --stages C --lifecycle \
     --out "$OUT/concurrent-C.json" 2>&1 | tee "$OUT/concurrent-C.log"
 
-# ② 空闲之后的 restore：由 run.sh idle 档跑（crtest/bench/idle_restore.py，手册第 16 章 §7 的测法）。
+# ② 空闲之后的 restore：由 run.sh idle 档跑（crtest/bench/idle_restore.py，手册第 32 章 §7 的测法）。
 #    serial_restore.py 是背靠背连续 restore，在它外面 sleep 不等于空闲后 restore。
 
 # ③ 数千次循环：混合稳态全规模（16 沙箱 × 1800 秒）+ 串行 restore 5000 次

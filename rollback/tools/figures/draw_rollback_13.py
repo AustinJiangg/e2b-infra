@@ -1,4 +1,4 @@
-"""第 13 章配图：13-1 原生 Sandbox.Pause 的步骤，以及内存增量、磁盘增量各存什么。
+"""第 29 章配图：13-1 原生 Sandbox.Pause 的步骤，以及内存增量、磁盘增量各存什么。
 ResumeSandbox 的逐步重建不再画，正文引用 09-1。"""
 from common import *  # noqa: F401,F403
 from diagram_kit import RAMPS, INK, SUB, MUTED, wrap, text_w
@@ -50,7 +50,7 @@ def fig1():
         links=[None, "flow"])
     c.end()
     d.callout("ARM 适配基线注释掉了填页时带写保护位的几行，bit 57 恒为 0，判据塌缩成「常驻即脏」；"
-              "本书交付的代码在跟踪开着时改用写跟踪位图按 4 KiB 页判脏（第 14 章）", "gray")
+              "本书交付的代码在跟踪开着时改用写跟踪位图按 4 KiB 页判脏（第 30 章）", "gray")
 
     # ------------------------------------------------------------ 第三段：链式 header
     d.section(3, "链式 header：每一块指向写它的那一代", note="恢复时按 header 逐块寻址")
@@ -71,7 +71,7 @@ def fig1():
     d.y = y0 + 2 * bh + gapv
     d.footer("注：ResumeSandbox 新建 Firecracker 进程、按 header 取块、工作集靠缺页换回的逐步重建见图 09-1；"
              "本方案的 checkpoint 不停虚机，写层原地封存，不搬数据（第 7 章）。")
-    d.save(out("rollback", "13-1-原生Pause与两份增量"))
+    d.save(out("rollback", "29-1-原生Pause与两份增量"))
 
 
 if __name__ == "__main__":

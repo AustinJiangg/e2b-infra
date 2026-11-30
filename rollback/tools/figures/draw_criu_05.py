@@ -111,4 +111,4 @@ d.y = g_bottom
 
 d.footer("注：CRIU 每次只收到“dump 这棵树到这个目录”或“从这个目录 restore”，内核每次只收到“把层栈换成这一串目录”；"
          "哪几棵树算用户进程、增量的父镜像是谁、checkpoint 对应哪个层栈，只有 gsd 知道。")
-d.save(out("criu", "05-1-组件与分工"))
+d.save(out("criu", "16-1-组件与分工"))

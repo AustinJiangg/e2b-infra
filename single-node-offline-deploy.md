@@ -5,11 +5,9 @@
 
 > 约定：本机 IP 记作 `SERVER_IP`，示例用 `61.47.17.182`，请替换成你自己的。
 
-> 快照回滚技术手册（单文件 HTML，下载后双击用浏览器打开，不联网）：
-> - 沙箱级：[`rollback/dist/checkpoint-restore-docs.html`](rollback/dist/checkpoint-restore-docs.html)
-> - 进程级：[`criu-rollback/dist/criu-rollback-docs.html`](criu-rollback/dist/criu-rollback-docs.html)
+> 快照回滚技术手册（单文件 HTML，沙箱级与进程级合为一本，下载后双击用浏览器打开，不联网）：[`rollback/dist/checkpoint-restore-docs.html`](rollback/dist/checkpoint-restore-docs.html)
 >
-> 在 GitHub 上点开后用右上角的下载按钮（Download raw file）保存；克隆了仓库的话直接打开这两个文件即可。
+> 在 GitHub 上点开后用右上角的下载按钮（Download raw file）保存；克隆了仓库的话直接打开这个文件即可。
 
 > 进程级快照回滚（criu-rollback）不需要另外部署：按本文把沙箱级部署好之后，在仓库根目录以 root 执行
 > `bash criu-rollback/deploy/950.sh all`，一条命令切到进程级、建模板、验收并切回沙箱级；以后日常切换用

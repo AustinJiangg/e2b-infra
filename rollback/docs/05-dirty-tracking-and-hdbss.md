@@ -2,7 +2,7 @@
 
 ## 本章目标
 
-增量的前提是准确知道哪些页被写过。本章解释三种跟踪判据、KVM 脏页日志的语义、后端探测与 HDBSS 启用，并定义"读也算脏"这个判据差异。读完本章应当能说清：要不要记脏页与用什么方式记是两层决定；HDBSS 需要哪些前提；为什么降级是静默的，又怎样让它可见。配置项和 950 实测设置分别见 [第 26 章](26-configuration-and-capacity.md) 与 [附录 E](E-environment-and-tools.md)。
+增量的前提是准确知道哪些页被写过。本章解释三种跟踪判据、KVM 脏页日志的语义、后端探测与 HDBSS 启用，并定义"读也算脏"这个判据差异。读完本章应当能说清：要不要记脏页与用什么方式记是两层决定；HDBSS 需要哪些前提；为什么降级是静默的，又怎样让它可见。配置项和 950 实测设置分别见 [第 51 章](51-configuration-and-capacity.md) 与 [附录 H](H-environment-and-tools.md)。
 
 ## 1. 脏页跟踪的作用
 
@@ -44,7 +44,7 @@ Guest 的地址翻译在虚拟化下是两层：
 
 ### 2.2 userfaultfd 写保护
 
-e2b 在 x86 上用的做法（原生路径，[第 13 章 §3.1](13-native-snapshot.md#31-判据uffd-的写保护位)）。内存不是普通匿名内存，而是注册给 userfaultfd 的区域，
+e2b 在 x86 上用的做法（原生路径，[第 29 章 §3.1](29-native-snapshot.md#31-判据uffd-的写保护位)）。内存不是普通匿名内存，而是注册给 userfaultfd 的区域，
 缺页由用户态 handler 填充（这样内存可以按需从对象存储拉取）。在 `UFFDIO_COPY` 填页时可以**选择保留写保护位**：
 
 - 因**读**缺页而填的页 → 带 `UFFDIO_COPY_MODE_WP`，页仍是写保护的；
@@ -161,7 +161,7 @@ Firecracker 侧其实有两份脏页记录：
   **不报错，测试照样通过，测的却不是增量。**
 - **第二层退回软件路径** → 结果一模一样（都是 `KVM_GET_DIRTY_LOG` 位图），只是每个干净页首次写多一次 VM-Exit。**只有延迟能看出来。**
 
-开关的取值与默认值见 [第 26 章](26-configuration-and-capacity.md)，三种机器上各该怎么设见 [第 25 章](25-build-and-self-check.md)。
+开关的取值与默认值见 [第 51 章](51-configuration-and-capacity.md)，三种机器上各该怎么设见 [第 49 章](49-build-and-self-check.md)。
 
 ### 4.2 两侧各做一件事
 
@@ -181,7 +181,7 @@ func hardwareDirtyTracking() bool {
 `KVM_CHECK_EXTENSION` **只查询**：不建 VM、不启用任何东西；没有 `/dev/kvm` 的机器上安全地返回 false。
 判定逻辑在 `decideTrackDirtyPages`（:68）：变量未设置时跟硬件走；能被 `strconv.ParseBool` 解析就照办；解析不了则忽略并跟硬件走。
 这个决策是**整个 orchestrator 一个值**（包级变量，启动时算一次），不是每沙箱一个。做成"按沙箱按需武装"需要在创建沙箱时就知道它会不会打
-checkpoint，而目前的 API 里没有这个信息；这是一个明确的可扩展点（[第 30 章](30-status-and-directions.md)）。
+checkpoint，而目前的 API 里没有这个信息；这是一个明确的可扩展点（[第 60 章](60-status-and-directions.md)）。
 
 **Firecracker** 在 `Vm::setup_dirty_tracking()`（`vstate/vm.rs:206`）里真正武装：region 没有 bitmap 就是 `off`；
 aarch64 上调 `enable_hdbss(order)`（`arch/aarch64/vm.rs:66`，对 VM fd 做 `KVM_ENABLE_CAP`，cap 502）。成功记为 `hdbss`；
@@ -263,7 +263,7 @@ HDBSS **不会被快照继承**：从快照恢复会创建新的 KVM VM 和新�
   （`dirtytracking.go:92-104`、:73-78）。跟踪关着时另打一条 WARN。
 
 "一个部署悄悄丢了增量 checkpoint，应该能从日志里读出原因，而不是只表现为慢"—— 这是这段代码的全部动机。
-字段与日志的完整列表见 [第 27 章](27-observability.md)，部署后怎么逐项核对见 [第 25 章](25-build-and-self-check.md)。
+字段与日志的完整列表见 [第 52 章](52-observability.md)，部署后怎么逐项核对见 [第 49 章](49-build-and-self-check.md)。
 
 ### 4.7 默认值为什么跟着硬件走
 
@@ -337,7 +337,7 @@ for page_idx in 0..nr_pages {
 
 现在可以解释一个反直觉的现象：在 ARM 适配基线上，即使两次原生 snapshot 之间什么都没做，增量也不会接近零。两件事叠加：
 
-1. **原生 `Checkpoint` RPC 会重建沙箱** —— 打完快照停掉旧进程，从新快照拉起一个新 Firecracker（[第 13 章 §1](13-native-snapshot.md#1-两个-rpc)）。
+1. **原生 `Checkpoint` RPC 会重建沙箱** —— 打完快照停掉旧进程，从新快照拉起一个新 Firecracker（[第 29 章 §1](29-native-snapshot.md#1-两个-rpc)）。
    新进程的内存是空的，guest 一跑起来就要把工作集重新缺页换入；
 2. **换入即被判脏**（[§5.2](#52-判据因此塌缩)）。
 
@@ -345,7 +345,7 @@ for page_idx in 0..nr_pages {
 不计入增量。所以这个下限是 ARM 适配基线特有的，不是 e2b 的设计问题。
 
 **原生路径上的这个问题在本书交付的代码里已经修复**：原生 pause 在跟踪开着时改用 Firecracker 的写跟踪位图判脏。
-但"只换判据"并不能把原生增量降到写入量，还要改存储粒度和缺页填充。诊断与改法都在 [第 14 章](14-native-precise-increment.md)，本章只定义"读也算脏"这个判据差异本身。
+但"只换判据"并不能把原生增量降到写入量，还要改存储粒度和缺页填充。诊断与改法都在 [第 30 章](30-native-precise-increment.md)，本章只定义"读也算脏"这个判据差异本身。
 
 ### 5.4 本方案怎么绕开
 
@@ -368,11 +368,11 @@ for page_idx in 0..nr_pages {
 
 HDBSS 把"每页一次 VM-Exit"换成了"CPU 写一条记录 + 定期汇总"，代价转移到 buffer 溢出处理（[§4.5](#45-buffer-大小)）。
 `FC_HDBSS_ORDER` 就是为这件事准备的。950 在 2026-11-17 已完成**默认 order 1** 的启用证据与写密集实测；
-结果、条件与来源集中在 [第 18 章](18-950-performance.md)。它确认默认值实际启用，
+结果、条件与来源集中在 [第 39 章](39-950-performance.md)。它确认默认值实际启用，
 也记录了额外首写代价；不能把硬件标脏理解成所有写入或快照都零开销。
 
 其他 order 尚未扫描，buffer 大小之间的性能比较仍是缺口。入口为 `run.sh hdbss --orders 1,2,4,6,9 --allow-restart`，
-逐个 order 量冷写 / 热写耗时、每页 KVM 退出数、增量 checkpoint 耗时与差分大小（[第 22 章](22-acceptance.md)）。
+逐个 order 量冷写 / 热写耗时、每页 KVM 退出数、增量 checkpoint 耗时与差分大小（[第 56 章](56-acceptance.md)）。
 冷/热比不是单独的开关判据：写者的 cache、TLB、调度和后台活动也影响两遍耗时，需与能力、自报、启用日志和退出计数一起判断。
 
 ### 6.3 什么时候不该开
@@ -391,7 +391,7 @@ HDBSS 把"每页一次 VM-Exit"换成了"CPU 写一条记录 + 定期汇总"，�
 大页要分两层看。
 
 **宿主侧不变。** guest 内存在宿主上由 hugetlbfs 的 2 MiB 大页背衬（模板默认开大页，`MemfilePageSize` 返回 2 MiB，`packages/orchestrator/internal/template/build/config/config.go:69`）。
-开不开脏页跟踪，宿主都按 2 MiB 分配，UFFD 缺页也按 2 MiB 填（[第 14 章 §1](14-native-precise-increment.md)）。
+开不开脏页跟踪，宿主都按 2 MiB 分配，UFFD 缺页也按 2 MiB 填（[第 30 章 §1](30-native-precise-increment.md)）。
 
 **Stage-2 变成 4 KiB。** Firecracker 打开 `track_dirty_pages` 时，在注册 memslot 时就带上 `KVM_MEM_LOG_DIRTY_PAGES`（`firecracker/src/vmm/src/vstate/vm.rs:270`）。
 对开着脏页日志的 memslot，KVM 在 Stage-2 缺页时强制按 4 KiB 建映射，不再用 2 MiB 块（`arch/arm64/kvm/mmu.c` 的 `user_mem_abort`）：
@@ -411,7 +411,7 @@ if (logging_active) {
 
 - **记账粒度是 4 KiB。** 位图一位对应一个 4 KiB 页，差分树按 4 KiB 存取（[第 6 章](06-memory-diff-tree.md)），这是精确增量的前提。
 - **guest 访存失去 Stage-2 的大页收益。** 同样 2 MiB 内存要 512 个 Stage-2 页表项，TLB 能覆盖的范围缩小到 1/512。本方案没有单独测过这部分运行时代价：
-  [第 18 章](18-950-performance.md)、[第 20 章](20-920b-performance.md) 的数字都是开着跟踪测的，已经包含它，但没有同机不开跟踪的对照。
+  [第 39 章](39-950-performance.md)、[第 36 章](36-920b-performance.md) 的数字都是开着跟踪测的，已经包含它，但没有同机不开跟踪的对照。
 
 不开跟踪（`FC_TRACK_DIRTY_PAGES=false`）时 Stage-2 可以用 2 MiB 块，代价是每次 checkpoint 都是全量（[§6.3](#63-什么时候不该开)）。
 

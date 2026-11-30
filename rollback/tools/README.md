@@ -1,6 +1,6 @@
 # 手册生成与校验工具
 
-本目录用于把 `rollback/docs/`（以及 `criu-rollback/docs/`）生成为一个可离线打开的 HTML，并存放两本手册配图的画图脚本。工具、配置和依赖清单均位于本仓库，不再依赖工作区的 `tmp/`，也不需要安装整个 Slidev 工程。
+本目录用于把 `rollback/docs/` 生成为一个可离线打开的 HTML（沙箱级与进程级合为一本），并存放手册配图的画图脚本。工具、配置和依赖清单均位于本仓库，不再依赖工作区的 `tmp/`，也不需要安装整个 Slidev 工程。
 
 这是 **WSL / 文档制作机器**上的工具，不是 RPM 或沙箱运行依赖。生成手册只需要 Python；Node.js 只有独立文章（`build_article.py`）用到。
 
@@ -13,7 +13,7 @@
 | `build.sh` | 统一入口：先校验链接，再生成 HTML 并检查产物 |
 | `build_book.py` | 手册构建：按分篇清单排目录、把手册外链接改写成 GitHub 地址、拒绝 Mermaid 代码块，调用 `site/` 排版，最后检查产物（生成器警告、未解析链接、未内嵌图片、页内跳转目标都须为 0） |
 | `site/` | 排版生成器，复制自 md-docs-site skill，不在这里修改，来源见 `site/README.md` |
-| `figures/` | 两本手册配图的画图脚本，用法见 [`figures/README.md`](figures/README.md) |
+| `figures/` | 手册配图的画图脚本，用法见 [`figures/README.md`](figures/README.md) |
 | `build_article.py`、`build_article_chart.mjs` | 独立价值解读文章生成器；配图内嵌，D3 从正文表格生成实测曲线，入口见[文章说明](../articles/README.md) |
 | `mdlinks.py` | 检查相对链接与标题锚点；缺失文件、错误锚点均失败 |
 | `requirements.txt` | 固定 Python 依赖版本 |
@@ -62,15 +62,7 @@ rollback/tools/.venv/bin/python rollback/tools/test_code_stats.py
 
 构建也可以单独调用：`python3 rollback/tools/build_book.py rollback /tmp/checkpoint-restore-docs.html`，参数和 `book.json` 的键见该文件头。
 
-进程级手册复用本目录的生成器、校验器、画图脚本和依赖，不另维护工具副本：
-
-```bash
-bash rollback/tools/build.sh --book criu-rollback --check
-bash rollback/tools/build.sh --book criu-rollback
-```
-
-输入为 `criu-rollback/docs/`、`criu-rollback/book.json`，默认输出 `criu-rollback/dist/criu-rollback-docs.html`。
-gsd 不执行沙箱级代码规模统计；默认不带 `--book` 的行为保持不变。
+两本手册（沙箱级、进程级）已合成一本，`--book` 参数随之去掉；进程级的章节也在 `rollback/docs/` 里。
 
 ## 代码规模统计
 
@@ -92,13 +84,13 @@ python3 rollback/tools/code_stats.py --check-docs
 
 未知变更文件和未知脚本范围会导致统计失败，需要人工审查分类；不会自动将其计入生产。
 Python docstring 用 AST 识别，其他代码行用固定版本 Pygments 词法识别；字符串按宿主语言计数。
-导读与附录中 `code-stats` 标记之间的内容由脚本维护，避免手改数字；完整口径见 [附录 D](../docs/D-code-size.md)。
+导读与附录中 `code-stats` 标记之间的内容由脚本维护，避免手改数字；完整口径见 [附录 G](../docs/G-code-size.md)。
 
 ## 链接与产物
 
 - 手册不设版本号和日期，也不署名；`book.json` 只有书名、分篇清单和仓库链接配置。
 - `book.json` 的 `git_ref` 是手册外仓库链接（脚本、部署文档等）指向的分支，取 `main`，**不是被测二进制版本**；正文源码基准另在第 1 章说明。可以用 `DOC_GIT_REF` 临时覆盖。
-- 生成的 HTML 随仓库提交：沙箱级是 `rollback/dist/checkpoint-restore-docs.html`，进程级是 `criu-rollback/dist/criu-rollback-docs.html`，[单机部署文档](../../single-node-offline-deploy.md)里有下载链接。改了正文就重新生成并一起提交。
+- 生成的 HTML 随仓库提交，只有一份 `rollback/dist/checkpoint-restore-docs.html`，[单机部署文档](../../single-node-offline-deploy.md)里有下载链接。改了正文就重新生成并一起提交。
 - 工具不会提交或推送。
 
 构建依赖由锁文件固定；相同正文、配置、依赖和环境变量应生成相同文件。原工作区 `tmp/` 中的旧工具继续保留，供尚未迁移的其他手册使用，但本手册入口不再调用它们。
