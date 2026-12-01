@@ -288,6 +288,24 @@ docker logs --since 60s "$c" 2>&1 | grep -c 'invalid host'
 
 8 个沙箱同时 restore 时，各自的 `TUNSETOFFLOAD` 也在抢同一把锁，所以并发组的 p99 一起降了下来。N = 16 的 p99（197.1 → 242.1 ms）没有改善，原因未查。两轮的宿主条件相同（透明大页 never、`numa_balancing=0`、没有 smap）。
 
+## 17. checkpoint 偶尔 30 s，dmesg 有 "Double reply"
+
+**症状**：少数 checkpoint 的客户端墙钟是 30～32 s 或 61～62 s，其余正常；`timings.json` 里时间全在 `preflush`，`frozen` 正常。
+严重时某个沙箱的根盘读写报错：命令里 shell 内建的部分能执行，从根盘加载的程序执行失败。
+
+**看哪里**：
+
+```bash
+dmesg -T | grep -E 'Double reply|Connection timed out, retrying' | tail
+```
+
+每次事件是同一设备上一行 `Double reply`，30 s 后约 10 行 `Connection timed out, retrying (n/4 alive)`；`n` 随事件逐次减少，到 0/4 时这个设备就没有可用连接了。
+
+**原因**：宿主内核的 NBD 驱动缺上游修复 `8337b029f788`，orchestrator 对 NBD 设备做 fsync 时请求发送被 Go 线程收到的信号打断，驱动弄丢请求、判死连接（[附录 C §3.12](C-evolution-and-cases.md#312-nbd-请求发到一半被信号打断连接逐条失效)）。
+
+**怎么处置**：换 2026-12-01 起的部署件（orchestrator 在这几步 I/O 期间屏蔽异步信号）。已经降到 0/4 的沙箱无法恢复，销毁重建。
+核对二进制是否带修改：`strings /usr/bin/template-manager | grep -c withAsyncSignalsBlocked` 大于 0。
+
 ## 本章要点
 
 - 先看能力文件或能力行，再看 `timings_ms` 分段，最后才看别的。分段缺哪个键，说明失败停在哪一步。
@@ -295,4 +313,5 @@ docker logs --since 60s "$c" 2>&1 | grep -c 'invalid host'
 - restore 变慢先分清是回滚量变大（工作量）、视图块数增长、conntrack 清扫，还是 GC 停顿，各有对应的键。
 - 宿主表清扫的代价跟整张宿主 conntrack 表走，不跟沙箱条目走。
 - orchestrator 每重启一次漏约一池网络槽位，做性能测试前先数 netns。
+- checkpoint 偶尔正好 30 s 或 61 s、dmesg 有 `Double reply`，是宿主 NBD 驱动在发送被打断后弄丢请求；2026-12-01 起的 orchestrator 已避开。
 - `fc_devices` 偶尔几十毫秒，是 tap ioctl 在等 `rtnl_lock`（宿主在增删 netns）；2026-11-28 起的 Firecracker 在标志不变时不再调它，950 上 0～64 MiB 档 restore p99 从 81～109 ms 降到 23～53 ms。

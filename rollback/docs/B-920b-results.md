@@ -415,7 +415,7 @@ T36 的 restore 次数（16658）不计入 [§10.1](#101-731877-次-restore0-不
 
 ### 18.2 三种负载 + 串口段
 
-定义在[第 42 章 §1.3](42-concurrency-and-longrun.md#13-测试段与负载)。超过 1 h 的长跑必须把建沙箱的寿命显式设大：驱动默认的沙箱 timeout 是 3600 s（[附录 C §3.12](C-evolution-and-cases.md#312-测试侧的教训)）。
+定义在[第 42 章 §1.3](42-concurrency-and-longrun.md#13-测试段与负载)。超过 1 h 的长跑必须把建沙箱的寿命显式设大：驱动默认的沙箱 timeout 是 3600 s（[附录 C §3.13](C-evolution-and-cases.md#313-测试侧的教训)）。
 
 ### 18.3 计时口径
 

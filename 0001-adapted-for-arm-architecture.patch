@@ -20849,7 +20849,7 @@ index 000000000..44fa4b6a7
 +	return err
 +}
 diff --git a/packages/orchestrator/internal/sandbox/rootfs/nbd.go b/packages/orchestrator/internal/sandbox/rootfs/nbd.go
-index 61b574e..7bd2070 100644
+index 61b574e..2dc1d41 100644
 --- a/packages/orchestrator/internal/sandbox/rootfs/nbd.go
 +++ b/packages/orchestrator/internal/sandbox/rootfs/nbd.go
 @@ -6,6 +6,8 @@ import (
@@ -21063,10 +21063,12 @@ index 61b574e..7bd2070 100644
  	var errs []error
  
  	err := o.sync(ctx)
-@@ -144,6 +306,81 @@ func (o *NBDProvider) Path() (string, error) {
+@@ -144,8 +306,71 @@ func (o *NBDProvider) Path() (string, error) {
  	return o.ready.Wait()
  }
  
+-func (o *NBDProvider) sync(ctx context.Context) error {
+-	ctx, span := tracer.Start(ctx, "sync")
 +// DropCacheInBackground invalidates the device's host page cache (BLKFLSBUF)
 +// on a goroutine and returns at once; see BackgroundCacheDropper. It is safe
 +// while the guest runs: BLKFLSBUF writes the dirty pages back and drops only
@@ -21132,45 +21134,68 @@ index 61b574e..7bd2070 100644
 +// guest goes on reading through it.
 +func (o *NBDProvider) PreFlush(ctx context.Context) error {
 +	ctx, span := tracer.Start(ctx, "pre-flush")
-+	defer span.End()
-+
-+	nbdPath, err := o.Path()
-+	if err != nil {
-+		return fmt.Errorf("failed to get cow path: %w", err)
-+	}
-+
-+	return flush(ctx, nbdPath)
-+}
-+
- func (o *NBDProvider) sync(ctx context.Context) error {
- 	ctx, span := tracer.Start(ctx, "sync")
  	defer span.End()
-@@ -153,6 +390,16 @@ func (o *NBDProvider) sync(ctx context.Context) error {
+ 
+ 	nbdPath, err := o.Path()
+@@ -153,20 +378,46 @@ func (o *NBDProvider) sync(ctx context.Context) error {
  		return fmt.Errorf("failed to get cow path: %w", err)
  	}
  
-+	if err := dropBlockCache(ctx, nbdPath); err != nil {
-+		return err
-+	}
-+
+-	file, err := os.Open(nbdPath)
 +	return flush(ctx, nbdPath)
 +}
 +
-+// dropBlockCache issues BLKFLSBUF on the block device: its dirty pages are
-+// written back and then its page cache is invalidated.
-+func dropBlockCache(ctx context.Context, nbdPath string) error {
- 	file, err := os.Open(nbdPath)
++func (o *NBDProvider) sync(ctx context.Context) error {
++	ctx, span := tracer.Start(ctx, "sync")
++	defer span.End()
++
++	nbdPath, err := o.Path()
  	if err != nil {
- 		return fmt.Errorf("failed to open path: %w", err)
-@@ -168,5 +415,5 @@ func (o *NBDProvider) sync(ctx context.Context) error {
- 		return fmt.Errorf("ioctl BLKFLSBUF failed: %w", err)
+-		return fmt.Errorf("failed to open path: %w", err)
++		return fmt.Errorf("failed to get cow path: %w", err)
+ 	}
+-	defer func() {
+-		err := file.Close()
+-		if err != nil {
+-			logger.L().Error(ctx, "failed to close nbd file", zap.Error(err))
+-		}
+-	}()
+ 
+-	if err := unix.IoctlSetInt(int(file.Fd()), unix.BLKFLSBUF, 0); err != nil {
+-		return fmt.Errorf("ioctl BLKFLSBUF failed: %w", err)
++	if err := dropBlockCache(ctx, nbdPath); err != nil {
++		return err
  	}
  
--	return flush(ctx, nbdPath)
-+	return nil
+ 	return flush(ctx, nbdPath)
  }
++
++// dropBlockCache issues BLKFLSBUF on the block device: its dirty pages are
++// written back and then its page cache is invalidated. The write-back is
++// sent from this thread, hence the blocked signals (see
++// withAsyncSignalsBlocked).
++func dropBlockCache(ctx context.Context, nbdPath string) error {
++	return withAsyncSignalsBlocked(func() error {
++		file, err := os.Open(nbdPath)
++		if err != nil {
++			return fmt.Errorf("failed to open path: %w", err)
++		}
++		defer func() {
++			err := file.Close()
++			if err != nil {
++				logger.L().Error(ctx, "failed to close nbd file", zap.Error(err))
++			}
++		}()
++
++		if err := unix.IoctlSetInt(int(file.Fd()), unix.BLKFLSBUF, 0); err != nil {
++			return fmt.Errorf("ioctl BLKFLSBUF failed: %w", err)
++		}
++
++		return nil
++	})
++}
 diff --git a/packages/orchestrator/internal/sandbox/rootfs/rootfs.go b/packages/orchestrator/internal/sandbox/rootfs/rootfs.go
-index 48a4c3d..27af2d3 100644
+index 48a4c3d..ae24c6f 100644
 --- a/packages/orchestrator/internal/sandbox/rootfs/rootfs.go
 +++ b/packages/orchestrator/internal/sandbox/rootfs/rootfs.go
 @@ -6,6 +6,9 @@ import (
@@ -21183,7 +21208,7 @@ index 48a4c3d..27af2d3 100644
  
  	"go.opentelemetry.io/otel"
  	"go.opentelemetry.io/otel/attribute"
-@@ -25,6 +28,93 @@ type Provider interface {
+@@ -25,31 +28,121 @@ type Provider interface {
  	ExportDiff(ctx context.Context, out io.Writer, closeSandbox func(context.Context) error) (*header.DiffMetadata, error)
  }
  
@@ -21277,6 +21302,51 @@ index 48a4c3d..27af2d3 100644
  // flush flushes the data to the operating system's buffer.
  func flush(ctx context.Context, path string) error {
  	ctx, span := tracer.Start(ctx, "flush", trace.WithAttributes(attribute.String("path", path)))
+ 	defer span.End()
+ 
+-	file, err := os.Open(path)
+-	if err != nil {
+-		return fmt.Errorf("failed to open path: %w", err)
+-	}
+-	defer func() {
+-		err := file.Close()
++	// The fsync sends NBD writes from this thread; see withAsyncSignalsBlocked.
++	return withAsyncSignalsBlocked(func() error {
++		file, err := os.Open(path)
+ 		if err != nil {
+-			logger.L().Error(ctx, "failed to close path", zap.Error(err))
++			return fmt.Errorf("failed to open path: %w", err)
+ 		}
+-	}()
++		defer func() {
++			err := file.Close()
++			if err != nil {
++				logger.L().Error(ctx, "failed to close path", zap.Error(err))
++			}
++		}()
+ 
+-	err = syscall.Fsync(int(file.Fd()))
+-	if err != nil {
+-		return fmt.Errorf("failed to fsync path: %w", err)
+-	}
++		err = syscall.Fsync(int(file.Fd()))
++		if err != nil {
++			return fmt.Errorf("failed to fsync path: %w", err)
++		}
+ 
+-	err = file.Sync()
+-	if err != nil {
+-		return fmt.Errorf("failed to sync path: %w", err)
+-	}
++		err = file.Sync()
++		if err != nil {
++			return fmt.Errorf("failed to sync path: %w", err)
++		}
+ 
+-	return nil
++		return nil
++	})
+ }
 diff --git a/packages/orchestrator/internal/sandbox/sandbox.go b/packages/orchestrator/internal/sandbox/sandbox.go
 index 0ff28c260..a4c8dd593 100644
 --- a/packages/orchestrator/internal/sandbox/sandbox.go
@@ -25238,3 +25308,67 @@ index 1f372b9ce..6b74c2a83 100644
  	TCPFirewallConnectionDurationHistogramName:    "ms",
  	TCPFirewallConnectionsPerSandboxHistogramName: "{connection}",
  
+diff --git a/packages/orchestrator/internal/sandbox/rootfs/nbd_sigmask.go b/packages/orchestrator/internal/sandbox/rootfs/nbd_sigmask.go
+new file mode 100644
+index 0000000..9c88192
+--- /dev/null
++++ b/packages/orchestrator/internal/sandbox/rootfs/nbd_sigmask.go
+@@ -0,0 +1,58 @@
++package rootfs
++
++import (
++	"runtime"
++	"unsafe"
++
++	"golang.org/x/sys/unix"
++)
++
++// withAsyncSignalsBlocked runs fn on a locked OS thread with every
++// asynchronous signal blocked, and restores the thread's mask afterwards.
++//
++// It exists for the orchestrator's own I/O on its NBD devices (fsync,
++// BLKFLSBUF, and the close that may write back): the block layer can send
++// that I/O to the NBD socket from the calling thread, and a Go thread is
++// signalled all the time (SIGURG for preemption, SIGCHLD when a child exits).
++// A signal that lands while the kernel is sending a request makes the send
++// partial; kernels without upstream 8337b029f788 ("nbd: fix partial
++// sending"; the 920B host kernel 6.6.0-159.4.3 lacks it) then requeue the
++// request under a new tag after its old tag has already gone out, so the
++// server's reply is rejected ("Double reply"), the connection's receiver
++// stops, and 30 s later the connection is declared dead ("Connection timed
++// out, retrying"). Each such event costs a checkpoint 30 s and the device
++// one of its connections; once all are gone the guest's root disk returns
++// I/O errors. Measured on 920B (2026-12-01): all 42 timeouts in a 96-minute
++// 16-sandbox run followed a checkpoint whose pre-pause flush took 30 s, each
++// 30 s after a Double reply on the same device.
++//
++// With the async signals blocked on this thread, process-directed signals go
++// to another thread and thread-directed ones stay pending until the mask is
++// restored, so the send is not interrupted. Synchronous signals (faults)
++// stay unblocked.
++func withAsyncSignalsBlocked(fn func() error) error {
++	runtime.LockOSThread()
++	defer runtime.UnlockOSThread()
++
++	var set, old unix.Sigset_t
++	for i := range set.Val {
++		set.Val[i] = ^set.Val[i]
++	}
++	for _, s := range []unix.Signal{unix.SIGSEGV, unix.SIGBUS, unix.SIGFPE, unix.SIGILL, unix.SIGTRAP, unix.SIGSYS} {
++		sigdel(&set, s)
++	}
++
++	if err := unix.PthreadSigmask(unix.SIG_BLOCK, &set, &old); err != nil {
++		// Not blocking only brings back the race above; the I/O still works.
++		return fn()
++	}
++	defer func() { _ = unix.PthreadSigmask(unix.SIG_SETMASK, &old, nil) }()
++
++	return fn()
++}
++
++func sigdel(set *unix.Sigset_t, sig unix.Signal) {
++	n := uint(sig) - 1
++	w := uint(unsafe.Sizeof(set.Val[0]) * 8)
++	set.Val[n/w] &^= 1 << (n % w)
++}

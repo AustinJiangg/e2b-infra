@@ -166,6 +166,14 @@ chmod -R a+rX %{buildroot}/opt/e2b-infra/helm
 /opt/e2b-infra/dep/.env
 
 %changelog
+* Tue Dec 01 2026 jianglulu <jianglulu001@gmail.com> - 2026.09-3
+- orchestrator: block asynchronous signals on the thread that fsyncs or
+  BLKFLSBUFs a sandbox's NBD device. A signal landing mid-send (Go's SIGURG,
+  SIGCHLD) makes 6.6 kernels without "nbd: fix partial sending" reject the
+  reply and declare that connection dead 30 s later; checkpoints took 30 or
+  61 s and a device that lost all four connections failed the guest's root
+  disk I/O
+
 * Sat Nov 28 2026 jianglulu <jianglulu001@gmail.com> - 2026.09-3
 - firecracker: the in-place rollback no longer calls TUNSETOFFLOAD when the
   tap offload flags the rewind implies are the ones the tap already holds.
