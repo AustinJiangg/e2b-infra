@@ -207,9 +207,19 @@ def dur(seconds):
     return "%d 秒" % seconds if seconds < 60 else "%d 分 %02d 秒" % (seconds // 60, seconds % 60)
 
 
+RUN = {"data": None, "log": None}  # 当前这一轮：进度数据、runner.log 路径（停止时据此记原因）
+
+
 def log(*parts):
     line = "%s %s" % (datetime.now().strftime("%H:%M:%S"), " ".join(str(p) for p in parts))
     print(line, flush=True)
+    if RUN["log"]:
+        # 前台跑时输出只在启动它的终端上，换个终端 status 看不到；每轮另写一份 runner.log
+        try:
+            with open(RUN["log"], "a") as f:
+                f.write(line + "\n")
+        except OSError:
+            pass
 
 
 def sh(cmd):
@@ -474,7 +484,7 @@ def smap_problems(st):
     """返回不能开测（或这一步要作废）的原因，空表示没有 smap 活动。"""
     out = []
     if st["service"] in ("active", "activating", "reloading"):
-        out.append("%s 服务在运行（systemctl stop %s）" % (SMAP_SERVICE, SMAP_SERVICE))
+        out.append("%s 服务在运行" % SMAP_SERVICE)
     if st["modules"]:
         out.append("加载着 smap 内核模块 %s" % "、".join(st["modules"]))
     if st["service_migrations"]:
@@ -484,9 +494,11 @@ def smap_problems(st):
     return out
 
 
-SMAP_ADVICE = ("smap 迁移 firecracker 内存时会写坏内核内存，几小时后宿主崩溃，这段时间的数据不能用。"
-               "先 systemctl stop %s，确认没人再加载 smap 模块，重启一次宿主再测（有迁移记录说明内核里可能已有损坏，"
-               "只停服务不够）。确实要在 smap 活动下测，设 TEST950_CHECK_SMAP=0" % SMAP_SERVICE)
+SMAP_ADVICE = ("smap 迁移 firecracker 内存时会写坏内核内存，几小时后宿主崩溃，这段时间的数据不能用。\n"
+               "ubturbo / smap 可能是别人在用：这台机器不是我们独占时，不要去停服务或重启，这次就不测。\n"
+               "确认独占后：systemctl stop %s，确认没人再加载 smap 模块，重启宿主（有迁移记录说明内核里可能已有损坏，"
+               "只停服务不够），开机后 %s 会自启，再停一次，然后执行同一条命令。\n"
+               "确实要在 smap 活动下测，设 TEST950_CHECK_SMAP=0" % (SMAP_SERVICE, SMAP_SERVICE))
 
 
 def check_smap(data, when):
@@ -579,6 +591,7 @@ def execute(args):
         # 上一轮没跑完，或跑完了但有没通过的步骤：只重跑没通过的，已 PASS 的保留
         data = prev
         data.pop("finished", None)
+        data.pop("stopped", None)
         log("续跑上一轮：%s（重跑 %d 个未通过的步骤）"
             % (data["run_dir"], sum(1 for s in prev["steps"] if s["status"] != "PASS")))
     else:
@@ -592,6 +605,7 @@ def execute(args):
     data["pid"] = os.getpid()
     data["log"] = stdout_target()
     run_dir = Path(data["run_dir"])
+    RUN["data"], RUN["log"] = data, str(run_dir / "runner.log")
     data["resources"].setdefault("开始", resources())
     save(data)
     total, switches = estimate(data["steps"])
@@ -600,7 +614,7 @@ def execute(args):
     problems = check_smap(data, "开测前")
     if problems:
         save(data)
-        raise RuntimeError("宿主上有 smap 活动，不开测：%s。%s" % ("；".join(problems), SMAP_ADVICE))
+        raise RuntimeError("宿主上有 smap 活动，不开测：%s。\n%s" % ("；".join(problems), SMAP_ADVICE))
     current = None
     for step in data["steps"]:
         if step["status"] == "PASS":
@@ -618,7 +632,7 @@ def execute(args):
         problems = check_smap(data, "%s 开始前" % step["id"])
         if problems:
             save(data)
-            raise RuntimeError("%s 开始前发现 smap 活动：%s。%s" % (step["id"], "；".join(problems), SMAP_ADVICE))
+            raise RuntimeError("%s 开始前发现 smap 活动：%s。\n%s" % (step["id"], "；".join(problems), SMAP_ADVICE))
         step["status"] = "运行中"
         step["started"] = datetime.now().isoformat()
         save(data)
@@ -633,7 +647,7 @@ def execute(args):
         log("%s %s（%s）%s" % (step["id"], step["status"], dur(step["seconds"]), step["detail"]))
         save(data)
         if problems:
-            raise RuntimeError("%s 运行期间出现 smap 活动：%s。%s" % (step["id"], "；".join(problems), SMAP_ADVICE))
+            raise RuntimeError("%s 运行期间出现 smap 活动：%s。\n%s" % (step["id"], "；".join(problems), SMAP_ADVICE))
     maybe_recycle(data, run_dir)
     data["resources"]["结束"] = resources()
     data["finished"] = datetime.now().isoformat()
@@ -651,11 +665,18 @@ def status():
     alive = False
     try:
         os.kill(data.get("pid", 0), 0)
-        alive = not data.get("finished")
+        alive = not data.get("finished") and not data.get("stopped")
     except OSError:
         pass
     print("档 %s · 栈 %s · 开始 %s · %s" % (data["level"], "、".join(data["stacks"]), data["started"][:16],
-                                       "已结束" if data.get("finished") else ("运行中" if alive else "已停止（再执行同一条命令续跑）")))
+                                       "已结束" if data.get("finished") else ("运行中" if alive else "已停止")))
+    stopped = data.get("stopped")
+    if not alive and not data.get("finished"):
+        if stopped:
+            print("停止于 %s：%s" % (stopped["time"][11:19], stopped["reason"].replace("\n", "\n  ")))
+        else:
+            print("停止原因没有记下（进程被杀，或是加这项记录之前的版本），看下面的日志")
+        print("处理后再执行同一条命令，从停下的那一步继续；加 --new 从头来")
     for s in data["steps"]:
         extra = ""
         if s["status"] == "运行中" and "started" in s:
@@ -665,10 +686,13 @@ def status():
         print("  %-6s %-26s %s" % (s["status"], s["id"], extra))
     print("结果目录：%s" % data["run_dir"])
     print("打印结果：bash test950.sh report")
+    runner_log = Path(data["run_dir"]) / "runner.log"
     target = data.get("log")
     if target is None:
         target = str(state_dir() / "test950-bg.log")
-    if target.startswith("/dev/"):
+    if runner_log.is_file():
+        print("日志：tail -f %s" % runner_log)
+    elif target.startswith("/dev/"):
         print("日志：输出在启动它的终端上（%s）" % target)
     elif target and Path(target).is_file():
         print("日志：tail -f %s" % target)
@@ -861,16 +885,17 @@ def main():
                 sys.exit("上一轮还在跑（pid %d），先 bash test950.sh status 看进度" % prev["pid"])
         except OSError:
             pass
-    if args.stack in ("both", "criu") and not args.fg:
+    # 开测前的两项核对在建结果目录、写进度之前做（前台、后台都一样）：不能开测时直接在终端上说，
+    # 不留一轮“已停止、全部待跑”的记录（2026-12-01 950 上前台 quick 被 smap 拦下，status 只剩一轮空的）。
+    if args.stack in ("both", "criu"):
         # 每次切到进程级，950.sh 都先核对部署目录的 SHA256SUMS，对不上就停在切栈那一刻，前面的步骤白跑
-        # （2026-12-01 在 920B 上 long 跑完沙箱级 13 分钟后才停在这里）。转后台之前先查一次。
+        # （2026-12-01 在 920B 上 long 跑完沙箱级 13 分钟后才停在这里）。
         r = subprocess.run(["sha256sum", "--quiet", "-c", "SHA256SUMS"], cwd=DEPLOY, capture_output=True, text=True)
         if r.returncode != 0:
             sys.exit("criu-rollback/deploy 的校验清单对不上，不开测（切到进程级时 950.sh 也会停在这里）：\n%s\n"
                      "先 git status 看仓库有没有被改动；没有改动就是提交时漏更了 SHA256SUMS，把这几行发给维护方。"
                      % (r.stdout + r.stderr).strip())
-    if CHECK_SMAP and not args.fg:
-        # 转后台之前先查一次，不能开测时直接在终端上说
+    if CHECK_SMAP:
         problems = smap_problems(smap_state())
         if problems:
             sys.exit("宿主上有 smap 活动，不开测：\n  %s\n%s" % ("\n  ".join(problems), SMAP_ADVICE))
@@ -892,11 +917,28 @@ def main():
     try:
         return execute(args)
     except KeyboardInterrupt:
+        mark_stopped("被中断")
         log("被中断。再执行同一条命令从中断的这一步继续")
         return 130
     except Exception as exc:
-        log("停止：%s。处理后再执行同一条命令会从这一步继续" % exc)
+        mark_stopped(str(exc))
+        log("停止：%s\n处理后再执行同一条命令会从这一步继续" % exc)
         return 1
+
+
+def mark_stopped(reason):
+    """把停止原因记进进度，status 直接显示。"""
+    data = RUN["data"]
+    if not data:
+        return
+    data["stopped"] = {"time": datetime.now().isoformat(), "reason": reason}
+    for s in data["steps"]:
+        if s["status"] == "运行中":
+            s["status"] = "中断"
+    try:
+        save(data)
+    except OSError:
+        pass
 
 
 if __name__ == "__main__":
