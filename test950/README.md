@@ -81,7 +81,7 @@ bash test950.sh report
 
 | 参数 | 作用 |
 |---|---|
-| `--hours N` | long 档每套的长跑时长（小时），默认 4；两套都测时总共约 9 小时 |
+| `--hours N` | long 档每套的长跑时长（小时），默认 4；两套都测时总共约 8 小时 |
 | `--new` | 不续跑上一轮，重新开始 |
 | `--fg` | 在前台跑 |
 
@@ -104,6 +104,22 @@ bash test950.sh report
 
 - extended 会重启服务约 12 次，每次重启都会让机器上所有 e2b 沙箱消失（AgentENV 的沙箱不受影响）；
 - long 会同时开 16 个沙箱。
+
+### 3.1 long 里放什么，跑之前做什么
+
+long 只放长时间运行才能看出来的项：两套 soak，加最后一次沙箱级冒烟（确认切回来之后沙箱级还能用）。quick、standard、extended 和三项性能测量都不并进 long，理由：
+
+- long 要独占机器约 8 小时。把 5 分钟的 quick 单独放在前面先跑，部署有问题时 5 分钟就知道，不必等到长跑里才发现；quick 不需要独占，共享机器上也能跑（有 smap 活动时用 `TEST950_CHECK_SMAP=0`，见 1.1 节）。
+- standard / extended / compare 已有当前部署件之前的完整结果，long 的这次修改（orchestrator 对 NBD 设备 I/O 屏蔽信号、soak 判据与 `--max-ckpts`）不改变它们测的东西，不需要为 long 重跑；要更新它们时按各自的命令单独跑。
+- long 默认已经跑完两套再切回沙箱级，不需要另外加步骤。
+
+从拉仓库到跑完 long：
+
+1. `git pull`，再在 `criu-rollback/deploy` 下 `sha256sum --quiet -c SHA256SUMS`（test950 开跑前也会核对一次）。
+2. 沙箱级 orchestrator 有改动时（`e2b-infra.spec` 或 `0001-*.patch` 变了），要先重新构建并部署 RPM，步骤见[单机离线部署](../single-node-offline-deploy.md)；只改了测试脚本和文档时跳过。2026-12-01 起的部署件要求 `strings /usr/bin/template-manager | grep -c withAsyncSignalsBlocked` 大于 0（手册附录 C §3.12）。
+3. `bash test950.sh quick --new --fg`，最后一行 `FAIL 0`。
+4. 确认机器归我们独占（smap 检查通过、没有别人的 Firecracker）后，`bash test950.sh long --new`。
+5. 跑完 `bash test950.sh report --run "$(ls -t test950/results | grep -- '-long$' | head -1)"`，再分别 `report sandbox/soak`、`report criu/soak`；宿主上 `journalctl -k | grep -cE 'Double reply|Connection timed out, retrying'` 应为 0。
 
 **网络命名空间**：每次重启 orchestrator 会留下约 300 个 e2b netns，920B 上 extended 一轮从 1608 涨到 7494。现在每一步开始前和整轮结束时检查，超过 1500 个（`TEST950_NETNS_LIMIT` 可改）就调用 `950.sh recycle-netns` 清理，约 1～2 分钟，清理记录列在 `report` 里；清理失败只记录，不影响测试步骤。
 
