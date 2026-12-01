@@ -281,7 +281,7 @@ bash criu-rollback/deploy/950.sh stress
 | multitree | `stress_multitree.py --mode multitree --rounds 200` |
 | deldense | `stress_delete_dense.py --mode deldense --rounds 200` |
 
-四组都通过 `run_stress_watch.sh` 执行，停滞阈值为 150 秒。通过要求包括：看门狗 `DONE rc=0`；串口证据存在且无内核错误；无 `*-create-fail-*`；dmesg 无新错误；worker 只允许 ENOENT/ESTALE；心跳未过期；gsd 只允许 `create:resource_exhausted`；两个专项组自身 verdict 也必须 PASS。任何一组失败就停止后续组。取不到串口日志不算通过。
+四组都通过 `run_stress_watch.sh` 执行，停滞阈值为 150 秒。通过要求包括：看门狗 `DONE rc=0`；串口证据存在且无内核错误；无 `*-create-fail-*`；dmesg 无新错误；worker 只允许 ENOENT/ESTALE 与单发的 ENOTEMPTY（同一种操作最长连续不超过 3 次、总数不超过 max(3, 轮数 / 10000)，手册第 33 章 §5.4）；心跳未过期；gsd 只允许 `create:resource_exhausted`；两个专项组自身 verdict 也必须 PASS。任何一组失败就停止后续组。取不到串口日志不算通过。
 
 ## 10. 切回沙箱级
 
@@ -364,6 +364,14 @@ bash criu-rollback/deploy/950.sh report --file stress/all/RESULT --lines 0
 ## 13. 校验清单与验证范围
 
 `SHA256SUMS` 覆盖本目录入库的文件，不包含运行后新建的 `.work/`、`results/`、`ops/site.env`。展开出的三个运行文件和镜像按 `manifest.json` 另行核对。conda 环境内部文件不在校验范围内。
+
+**维护方**：改了本目录任何入库文件（包括这份 README 和 `ops/` 下的脚本），都要在本目录重新生成清单，与改动放在同一个提交里：
+
+```bash
+cd criu-rollback/deploy && git ls-files | grep -vx SHA256SUMS | xargs sha256sum > SHA256SUMS && sha256sum --quiet -c SHA256SUMS && echo 校验全部通过
+```
+
+漏更的后果是现场切到进程级时被拒。2026-11-30 的手册合并改了 `ops/flow.py`、`ops/handbook_extract.py` 而没有重新生成，2026-12-01 才在 920B 上发现。`test950.sh` 现在开跑前会先核对一次，对不上时直接在终端上拒绝。
 
 打包方已验证：三个二进制哈希；镜像归档和层结构；镜像的离线依赖；SDK wheel 完整性和源码对应关系；conda 克隆环境的离线安装检查；job 处理单测、脚本语法和包完整性。具体记录见 `provenance/package-validation.json`。
 

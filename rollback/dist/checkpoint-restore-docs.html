@@ -11886,7 +11886,7 @@ overlay 的删除路径会认为"下面还有东西，要先检查目录是否�
 </table></div>
 <p>修复后仍有零星单发：约 95 组、每组 300 轮里共 2 次（一次记在 rename 上，一次记在追加写上）。后一次在 rename 路径上没有任何诊断输出，
 推断来自目录 copy-up（真实的 upper 里已经有这个目录，而 overlay inode 认为还没有 upper）。操作返回错误、不改数据，50 ms 后视图一致。
-没有继续追，列在 <a href="#d27">27</a>。</p>
+没有继续追，列在 <a href="#d27">27</a>。压测判据因此放行单发的 <code>ENOTEMPTY</code>、拦连续多次的（<a href="#d33">33</a> §5.4）。</p>
 <p>rmdir 的修复由 <code>stress_delete_dense.py</code> 验证：200 轮随机 checkpoint / restore / delete，同时三类负载——宿主驱动、可逐条校验的"删文件、<code>rm -rf</code> 目录、在被删的名字上重建"，
 4 个 root worker 在切换中间不停删和重建，一个被 CRIU dump/restore 的用户进程循环删建。发布版和调试内核各一次，清单校验 192 次 0 失败，
 worker 的错误只有 <code>ENOENT</code>、<code>ENOTEMPTY</code>、<code>ESTALE</code>、<code>EEXIST</code>（worker 自己在并发删建同一棵子树，这四种都是允许的），dmesg 关键词 0 行。</p>
@@ -12243,7 +12243,7 @@ guest 的内核参数让这些只进环形缓冲区、不上串口，性能影�
 <p>每一轮内核改动之后都重跑同一套东西，判据也相同（脚本与判据的定义见 <a href="#d33">33</a>）：</p>
 <ul>
 <li>8 组并发压测（全部操作、只读、三种写的组合、只 rename、只追加、只相对路径写、无 worker、ENOSPC），每组 300 轮、6 个 root worker；
-    判据是正常跑完、dmesg 与串口关键词零命中、worker 没有 <code>ENOENT</code> 与 <code>ESTALE</code> 以外的错误、心跳不过期，调试内核另要求 <code>debug_locks=1</code>。</li>
+    判据是正常跑完、dmesg 与串口关键词零命中、worker 没有 <code>ENOENT</code> 与 <code>ESTALE</code> 以外的错误（单发的 <code>ENOTEMPTY</code> 除外，见 <a href="#d33">33</a> §5.4）、心跳不过期，调试内核另要求 <code>debug_locks=1</code>。</li>
 <li>探针：<code>probe_fd_rollback</code>、<code>probe_mmap_rollback</code>、<code>probe_move_cost</code>、<code>probe_estale</code>、<code>probe_estale_file</code>、<code>probe_leak</code>、<code>probe_umount</code>、<code>probe_whiteout_bug</code>，逐项与前一轮验证比对。</li>
 <li>功能回归：<code>verify_fixes</code>、<code>verify_gsd</code>、<code>verify_multitree</code>。</li>
 </ul>
@@ -15803,6 +15803,12 @@ upper 为空时 checkpoint 也不会新增一层（<a href="#d18">18</a>）。�
 <td>ioctl 的失败路径上，新 work 目录的 dentry 比它的 trap 早放几行</td>
 <td>窗口内没有机会让那个 inode 被回收再复用，实际不构成问题；与原有的另一对写法相同，记一笔</td>
 <td>未处理</td>
+</tr>
+<tr>
+<td>K-06</td>
+<td>宿主内核的 NBD 驱动（不含上游 <code>8337b029f788</code>）在一次请求发送被信号打断时会弄丢请求、30 s 后判死这条连接（<a href="#dC-312-nbd-请求发到一半被信号打断连接逐条失效">附录 C §3.12</a>）。沙箱级 orchestrator 已在自己对 NBD 设备做 fsync / <code>BLKFLSBUF</code> 时屏蔽异步信号；进程级 orchestrator（<code>criu-rollback-dev</code> <code>f66dbe2c1</code>）在删沙箱（<code>Close</code>）和原生 pause 导出差量（<code>ExportDiff</code>）时仍从 Go 线程做这一步</td>
+<td>进程级的 checkpoint / restore 不经过这条路径，不受影响。删沙箱或原生 pause 偶尔多等 30 s：2026-11-30 进程级 soak 结束删沙箱时见到一次（<code>nbd1</code> 4 行 <code>Double reply</code>，30 s 后 0/4），设备随沙箱一起释放</td>
+<td>未处理（沙箱级已修）</td>
 </tr>
 <tr>
 <td>K-05</td>
@@ -19476,7 +19482,7 @@ ODEBUG  blocked for more than  hung_task  soft lockup  rcu.*stall  detected stal
 </tr>
 <tr>
 <td>worker 的错误只在允许范围内</td>
-<td><code>stress_overlay_ckpt.py</code> 只允许 <code>ENOENT</code> 与 <code>ESTALE</code>；<code>stress_delete_dense.py</code> 另外允许 <code>EEXIST</code> 与 <code>ENOTEMPTY</code></td>
+<td><code>stress_overlay_ckpt.py</code> 允许 <code>ENOENT</code>、<code>ESTALE</code>，以及单发的 <code>ENOTEMPTY</code>（同一种操作最长连续不超过 3 次、总数不超过 max(3, 轮数 / 10000)）；<code>stress_delete_dense.py</code> 另外允许 <code>EEXIST</code> 与 <code>ENOTEMPTY</code></td>
 </tr>
 <tr>
 <td>没有心跳过期</td>
@@ -19494,8 +19500,13 @@ ODEBUG  blocked for more than  hung_task  soft lockup  rcu.*stall  detected stal
 </table></div>
 <p>worker 为什么允许出错：restore 会把 worker 脚下的目录树整个换成另一个时刻的样子，它刚要访问的文件可能在目标时刻并不存在（<code>ENOENT</code>），
 它的当前目录可能已经属于被丢弃的时间线（<code>ESTALE</code>，<a href="#d48">48</a>）。这两种是切换的语义后果，不是缺陷。删文件密集的场景里，worker 自己删了又建的名字与 restore 换进来的内容相撞，还会得到 <code>EEXIST</code> 与 <code>ENOTEMPTY</code>。
+<code>stress_overlay_ckpt.py</code> 里的 <code>ENOTEMPTY</code> 分两种看。单发的一次是已知限制：restore 夹在一次 rename 的两次名字查找之间，或者撞上目录 copy-up，
+操作返回错误、不改数据，随后视图一致（<a href="#d20">20</a> §2.4）。同一种操作连续拿到多次则是另一回事：
+修复前见过连续 240 次、349 次，原因是被丢弃时间线的 dentry 被挂回了目录树，之后每次查这个名字都命中它。所以 worker 除了按 errno 计数，
+还记每种操作连续拿到 <code>ENOTEMPTY</code> 的最长次数（<code>worker_enotempty_run_max</code>），判据只放行单发：同一种操作最长连续不超过 3 次、总数不超过 max(3, 轮数 / 10000)。
+2026-11-30 的 4 小时 soak（13.2 万轮）里出现过 2 次，同一时刻两个 worker 各追加写一次，正好赶上一次 restore 换层。
 除此之外的任何 errno——修复过程中出现过 <code>ELOOP</code>、<code>ENXIO</code>、<code>ENOTDIR</code>——都要当作内核里的真实问题去查。</p>
-<p><code>stress_overlay_ckpt.py</code> 自己只在日志末尾打印一行 <code>判定:</code>，把上面几项的原始计数列出来，不给出 PASS 或 FAIL，退出码也不反映判定；按上表逐条对照的工作在 2026-10-08 的验证里是由结果目录 <code>tools/</code> 下的一个汇总脚本做的。
+<p><code>stress_overlay_ckpt.py</code> 自己只在日志末尾打印一行 <code>判定:</code>，把上面几项的原始计数列出来（<code>ENOTEMPTY</code> 的次数与最长连续次数也在里面），不给出 PASS 或 FAIL，退出码也不反映判定；按上表逐条对照的工作在 2026-10-08 的验证里是由结果目录 <code>tools/</code> 下的一个汇总脚本做的。
 它在遇到预期之外的 checkpoint 失败时，会把完整报错和当时的 gsd 日志存成 <code>stress-create-fail-r&lt;轮次&gt;.txt</code>，这类文件出现就必须查。</p>
 <p>压测脚本还记录了内核 slab 里 <code>mnt_cache</code> 等对象在起止之间的增量。它不是判据，但值得顺手看一眼：修改前每次切换都会漏掉一组私有 mount，这个数会随轮数稳定上涨（<a href="#d20">20</a> 的"回收：被换下的层、mount 与缓存引用"一节）。泄漏的专门检验是 <code>probe_leak.py</code>（§6）。</p>
 <h3 id="d33-55-看门狗与串口输出">5.5 看门狗与串口输出</h3>
@@ -30451,7 +30462,7 @@ checkpoint 一行包含各沙箱首次全量，未按 <code>mem_mode</code> 拆�
 <li><strong>无上限各轮的数字大，主要不是代码慢。</strong> 链深长到 1926–2352，页缓存把 256 GiB 的 memory cgroup 填满（long4、long5 起跑 57 s 就顶满），之后全程在回收里。这些轮只用来暴露问题。long3 到 long5 的 restore p50 一轮比一轮高，与各自的修复无直接关系，是轮间波动与起跑条件（netns 数 1125 → 1700 → 301）共同作用，没有做交替对照，不能归因。</li>
 <li><strong>上限 60 各轮的 checkpoint 大部分被 429 拒。</strong> 客户端发起 / 成功分别是 long6 100585 / 31355、ct-opt 59722 / 18492、d1 62247 / 19718、long7 125841 / 38484、最终长测 139934 / 43117。这是驱动“收到 429 不主动删”的结果，不是失败。</li>
 <li><strong>long9、long10 给首尾两段</strong>，因为这几轮要看的正是随时间的变化。</li>
-<li><strong>一轮作废没有计入。</strong> long9 第一次跑到约 1 h 时沙箱被默认 timeout 回收，客户端对着死沙箱空转，没有结果文件，不计入（<a href="#dC-312-测试侧的教训">附录 C §3.12</a>）。</li>
+<li><strong>一轮作废没有计入。</strong> long9 第一次跑到约 1 h 时沙箱被默认 timeout 回收，客户端对着死沙箱空转，没有结果文件，不计入（<a href="#dC-313-测试侧的教训">附录 C §3.13</a>）。</li>
 </ul>
 <p>这几轮里跑出来的问题和验证结果，下表只列事实，原理见附录 C 的对应小节。</p>
 <div class="tw"><table>
@@ -31311,6 +31322,13 @@ checkpoint 一行包含各沙箱首次全量，未按 <code>mem_mode</code> 拆�
 </tbody>
 </table></div>
 <p>两者同一个根因：回滚恢复 GIC 时 enable / pending / active 不是绝对写回，留下残留位。</p>
+<h3 id="d42-87-2026-11-30一个沙箱失去根盘">8.7 2026-11-30：一个沙箱失去根盘</h3>
+<p>上面 long4～long11 的 16 / 16 之后，2026-11-30 那轮 long 的滚动保留段（16 个沙箱、96 min、部署件 2026-11-28 版）结束时只有 15 / 16 可用。
+出事的沙箱 restore 照样全部一致，结尾检查里命令能执行、能写文件，但心跳日志读出来是 0 行。原因不在回滚：宿主内核的 NBD 驱动在一次发送被信号打断后
+弄丢请求、判死连接，这个沙箱根盘设备的 4 条连接先后耗尽，之后 guest 从根盘加载程序全部失败。同一段里另有 33 次 checkpoint 因同一原因多等 30 s 或 61 s。
+来龙去脉与修改见<a href="#dC-312-nbd-请求发到一半被信号打断连接逐条失效">附录 C §3.12</a>；2026-12-01 起的部署件已修，同负载 30 min 复验 0 次。</p>
+<p>驱动也随之改了：滚动保留段每轮在写脏页的同一条 guest 命令里读一次心跳，每 60 s 直接测一次心跳是否在涨；两段 16 沙箱长跑结尾检查失败时，
+当场抓 guest 与宿主的现场写进 <code>soak-*-diag-&lt;沙箱&gt;.txt</code>，摘要打在该项日志末尾，沙箱保留 6 h（<code>--keep-on-failure</code>）。</p>
 <h2 id="d42-9-能说明和不能说明什么">9. 能说明和不能说明什么</h2>
 <h3 id="d42-91-能说明什么">9.1 能说明什么</h3>
 <div class="tw"><table>
@@ -39763,6 +39781,17 @@ docker<span class="w"> </span>logs<span class="w"> </span>--since<span class="w"
 </tbody>
 </table></div>
 <p>8 个沙箱同时 restore 时，各自的 <code>TUNSETOFFLOAD</code> 也在抢同一把锁，所以并发组的 p99 一起降了下来。N = 16 的 p99（197.1 → 242.1 ms）没有改善，原因未查。两轮的宿主条件相同（透明大页 never、<code>numa_balancing=0</code>、没有 smap）。</p>
+<h2 id="d54-17-checkpoint-偶尔-30-sdmesg-有-double-reply">17. checkpoint 偶尔 30 s，dmesg 有 "Double reply"</h2>
+<p><strong>症状</strong>：少数 checkpoint 的客户端墙钟是 30～32 s 或 61～62 s，其余正常；<code>timings.json</code> 里时间全在 <code>preflush</code>，<code>frozen</code> 正常。
+严重时某个沙箱的根盘读写报错：命令里 shell 内建的部分能执行，从根盘加载的程序执行失败。</p>
+<p><strong>看哪里</strong>：</p>
+<div class="hl"><pre><span></span><code>dmesg<span class="w"> </span>-T<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s1">&#39;Double reply|Connection timed out, retrying&#39;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>tail
+</code></pre></div>
+
+<p>每次事件是同一设备上一行 <code>Double reply</code>，30 s 后约 10 行 <code>Connection timed out, retrying (n/4 alive)</code>；<code>n</code> 随事件逐次减少，到 0/4 时这个设备就没有可用连接了。</p>
+<p><strong>原因</strong>：宿主内核的 NBD 驱动缺上游修复 <code>8337b029f788</code>，orchestrator 对 NBD 设备做 fsync 时请求发送被 Go 线程收到的信号打断，驱动弄丢请求、判死连接（<a href="#dC-312-nbd-请求发到一半被信号打断连接逐条失效">附录 C §3.12</a>）。</p>
+<p><strong>怎么处置</strong>：换 2026-12-01 起的部署件（orchestrator 在这几步 I/O 期间屏蔽异步信号）。已经降到 0/4 的沙箱无法恢复，销毁重建。
+核对二进制是否带修改：<code>strings /usr/bin/template-manager | grep -c withAsyncSignalsBlocked</code> 大于 0。</p>
 <h2 id="d54-本章要点">本章要点</h2>
 <ul>
 <li>先看能力文件或能力行，再看 <code>timings_ms</code> 分段，最后才看别的。分段缺哪个键，说明失败停在哪一步。</li>
@@ -39770,6 +39799,7 @@ docker<span class="w"> </span>logs<span class="w"> </span>--since<span class="w"
 <li>restore 变慢先分清是回滚量变大（工作量）、视图块数增长、conntrack 清扫，还是 GC 停顿，各有对应的键。</li>
 <li>宿主表清扫的代价跟整张宿主 conntrack 表走，不跟沙箱条目走。</li>
 <li>orchestrator 每重启一次漏约一池网络槽位，做性能测试前先数 netns。</li>
+<li>checkpoint 偶尔正好 30 s 或 61 s、dmesg 有 <code>Double reply</code>，是宿主 NBD 驱动在发送被打断后弄丢请求；2026-12-01 起的 orchestrator 已避开。</li>
 <li><code>fc_devices</code> 偶尔几十毫秒，是 tap ioctl 在等 <code>rtnl_lock</code>（宿主在增删 netns）；2026-11-28 起的 Firecracker 在标志不变时不再调它，950 上 0～64 MiB 档 restore p99 从 81～109 ms 降到 23～53 ms。</li>
 </ul><nav class="pager" data-n="54"></nav></article><article id="v55" class="doc" hidden><h1 id="d55-进程级排障">进程级：排障</h1>
 <h2 id="d55-本章目标">本章目标</h2>
@@ -41331,7 +41361,7 @@ wait<span class="p">;</span><span class="w"> </span>cat<span class="w"> </span><
 <td>见下面的 grep</td>
 </tr>
 <tr>
-<td>all、noworkers：dmesg 无新命中，worker 错误只有 <code>ENOENT</code> 与 <code>ESTALE</code>，没有心跳过期，gsd 侧只有 <code>create:resource_exhausted</code></td>
+<td>all、noworkers：dmesg 无新命中，worker 错误只有 <code>ENOENT</code>、<code>ESTALE</code> 与单发的 <code>ENOTEMPTY</code>（同一种操作最长连续不超过 3 次、总数不超过 max(3, 轮数 / 10000)，<a href="#d33">33</a> §5.4），没有心跳过期，gsd 侧只有 <code>create:resource_exhausted</code></td>
 <td>见下面的 Python 片段；脚本日志末尾的 <code>判定:</code> 行列出了同样的四个计数</td>
 </tr>
 <tr>
@@ -41352,9 +41382,13 @@ python<span class="w"> </span>-<span class="w"> </span><span class="nv">$OUT</sp
 <span class="s">import json, sys</span>
 <span class="s">for d in sys.argv[1:]:</span>
 <span class="s">    j = json.load(open(d + &quot;/stress-summary.json&quot;))</span>
+<span class="s">    ok_errno = [&quot;ENOENT&quot;, &quot;ESTALE&quot;]</span>
+<span class="s">    n = j[&quot;worker_errs_by_errno&quot;].get(&quot;ENOTEMPTY&quot;, 0)</span>
+<span class="s">    if n and j.get(&quot;worker_enotempty_run_max&quot;, 99) &lt;= 3 and n &lt;= max(3, j[&quot;rounds&quot;] // 10000):</span>
+<span class="s">        ok_errno.append(&quot;ENOTEMPTY&quot;)          # 单发的 ENOTEMPTY 放行</span>
 <span class="s">    bad = {</span>
 <span class="s">        &quot;dmesg 新命中&quot;: j[&quot;dmesg_new_hits&quot;],</span>
-<span class="s">        &quot;worker 的其他 errno&quot;: {k: v for k, v in j[&quot;worker_errs_by_errno&quot;].items() if k not in (&quot;ENOENT&quot;, &quot;ESTALE&quot;)},</span>
+<span class="s">        &quot;worker 的其他 errno&quot;: {k: v for k, v in j[&quot;worker_errs_by_errno&quot;].items() if k not in ok_errno},</span>
 <span class="s">        &quot;心跳过期&quot;: {k: v for k, v in j[&quot;worker_heartbeat_age_s&quot;].items() if v &gt; 10},</span>
 <span class="s">        &quot;gsd 的其他错误&quot;: {k: v for k, v in j[&quot;gsd_ops&quot;][&quot;errors&quot;].items() if k != &quot;create:resource_exhausted&quot;},</span>
 <span class="s">    }</span>
@@ -41483,7 +41517,7 @@ worker 的操作总数和 <code>ENOENT</code>、<code>ESTALE</code> 的次数随
 </tr>
 <tr>
 <td><code>bash criu-rollback/deploy/950.sh soak --hours 4</code></td>
-<td>一个沙箱、六个 worker、十种文件操作，按时长连续 checkpoint / restore / delete；前后记录宿主内存、netns、orchestrator fd 与根盘用量</td>
+<td>一个沙箱、六个 worker、十种文件操作，按时长连续 checkpoint / restore / delete，保留的 checkpoint 超过 64 个就先删一个（<code>--max-ckpts 64</code>）；前后记录宿主内存、netns、orchestrator fd 与根盘用量</td>
 <td>同 §5.2；资源只记录不判</td>
 </tr>
 </tbody>
@@ -42553,7 +42587,7 @@ Go 侧和 Python 侧的生成代码都要重新生成；SDK 的 <code>Checkpoint
 <ol>
 <li>用发布版和调试版两种配置各编一个内核，<strong>各建一个模板</strong>（调试内核的 guest 内存给 4096 MB）。调试版配置在发布版基础上打开 KASAN、lockdep、链表与对象调试，并且<strong>必须关掉 <code>VMGENID</code></strong>，否则 lockdep 会在沙箱从快照恢复时自己关掉（<a href="#d33">33</a>）。</li>
 <li>调试内核上跑：8 组并发压测（每组 300 轮、6 个 root worker）、多树压测、删文件密集压测、<code>probe_whiteout_bug.py</code>、<code>probe_leak.py</code>、<code>probe_umount.py</code>。
-    判据：dmesg 与串口输出关键词零命中、worker 没有 <code>ENOENT</code> 与 <code>ESTALE</code> 以外的错误（删文件密集压测另允许 <code>EEXIST</code>、<code>ENOTEMPTY</code>）、每组跑完 <code>debug_locks</code> 仍为 1。</li>
+    判据：dmesg 与串口输出关键词零命中、worker 没有 <code>ENOENT</code> 与 <code>ESTALE</code> 以外的错误（单发的 <code>ENOTEMPTY</code> 除外；删文件密集压测另允许 <code>EEXIST</code>、<code>ENOTEMPTY</code>，见 <a href="#d33">33</a> §5.4）、每组跑完 <code>debug_locks</code> 仍为 1。</li>
 <li>发布版内核上把同一套再跑一遍。调试内核慢、时序不同，有的竞争只在发布版上撞得到（whiteout 缓存问题的并发表现就是这样），两者不能互相代替。</li>
 <li>所有探针的结果与上一轮逐项比对；功能验证全部重跑。</li>
 </ol>
@@ -46894,7 +46928,7 @@ d1 的 43352 是驱动全程数，按 900 s 日志窗口统计是 43313，口径
 <h3 id="dB-181-驱动d-段混合稳态">18.1 驱动：D 段混合稳态</h3>
 <p>构造和逐项校验的 5 个字段在<a href="#d42-13-测试段与负载">第 42 章 §1.3</a>与<a href="#d42-14-逐项校验">第 42 章 §1.4</a>。</p>
 <h3 id="dB-182-三种负载--串口段">18.2 三种负载 + 串口段</h3>
-<p>定义在<a href="#d42-13-测试段与负载">第 42 章 §1.3</a>。超过 1 h 的长跑必须把建沙箱的寿命显式设大：驱动默认的沙箱 timeout 是 3600 s（<a href="#dC-312-测试侧的教训">附录 C §3.12</a>）。</p>
+<p>定义在<a href="#d42-13-测试段与负载">第 42 章 §1.3</a>。超过 1 h 的长跑必须把建沙箱的寿命显式设大：驱动默认的沙箱 timeout 是 3600 s（<a href="#dC-313-测试侧的教训">附录 C §3.13</a>）。</p>
 <h3 id="dB-183-计时口径">18.3 计时口径</h3>
 <p>长跑的主口径是<strong>服务端 <code>timings_ms</code></strong>：只取驱动起止标记之间的日志行，按 300 s（30 min 的轮）或 600 s（1–2 h 的轮）分段看漂移，分位数用线性插值。为什么不用分档判定用的客户端墙钟、为什么要分段，定义与理由只在 <a href="#d32-85-计时口径">第 32 章 §8.5</a>。</p>
 <p>两个钟的差值见<a href="#d42-15-口径版本与机器">第 42 章 §1.5</a>。p50 差 2–3 ms，是网络往返和代理；p99 差得多一些，是客户端调度。
@@ -48214,7 +48248,71 @@ restore p50 71 → 84 ms 主要是这部分工作量，不是缺陷。</p>
 N ≤ 8 时没有出现。</p>
 <p><strong>根因</strong>：未定位，没有找到稳定的触发条件。</p>
 <p><strong>修改</strong>：未改，暂缓。</p>
-<h3 id="dC-312-测试侧的教训">3.12 测试侧的教训</h3>
+<h3 id="dC-312-nbd-请求发到一半被信号打断连接逐条失效">3.12 NBD 请求发到一半被信号打断，连接逐条失效</h3>
+<p><strong>现象</strong>：2026-11-30 那轮 long 的滚动保留段（16 个沙箱、96 min）结束时，一个沙箱的结尾检查失败：命令能执行、能写文件，
+但心跳日志读出来是 0 行。同一段里有 33 次 checkpoint 超过 5 s，几乎都在 30 s 或 61 s 上下。
+服务端分段显示，时间全在 <code>preflush</code>（pause 之前对根盘 NBD 设备做的一次 fsync），冻结窗口只有 40～57 ms。
+2026-12-01 用同一负载再跑 96 min 并在出事时抓现场，宿主 dmesg 里有 42 批 <code>block nbdN: Connection timed out, retrying (n/4 alive)</code>，
+每批约 10 个请求；按设备对上沙箱、把时刻往前推 30 s，42 批全部落在同一个沙箱的一次 30～32 s（两次连着的是 62 s）的 checkpoint 里。
+每一批之前恰好 30 s，同一设备上都有一行 <code>Double reply on req …, cmd_cookie X, handle cookie Y</code>。
+存活连接数随事件逐次减少：同一设备第一次是 3/4，之后 2/4、1/4，nbd4 在 07:52:49 降到 0/4。
+回头看 11-30 那个沙箱：它的设备 nbd29 在 17:13:06 降到 1/4，在那次 61 s 的 checkpoint（17:20:23 开始）里又失去两条，17:20:53 为 0/4；
+18:04:57 这个设备上报出写 I/O 错误。没有连接的设备读写全部失败，guest 里从根盘加载的程序（<code>wc</code>、<code>sleep</code>）执行不了，
+shell 内建命令还能用，这就是"命令能执行但心跳读出 0"的来历。</p>
+<p><strong>根因</strong>：orchestrator 自己对 NBD 设备做的 fsync 和 <code>BLKFLSBUF</code>（pause 前的 preflush、seal 时的冲刷、restore 前的 sync、checkpoint 之后的后台丢缓存）
+会让块层在发起调用的线程里把 NBD 请求写进 socket。这个线程是 Go 运行时的线程，会不时收到信号：抢占用的 <code>SIGURG</code>、子进程退出的 <code>SIGCHLD</code>。
+信号落在一次发送中间，发送只完成一部分。上游提交 <code>8337b029f788</code>（nbd: fix partial sending）之前的内核遇到部分发送时，
+返回 <code>BLK_STS_RESOURCE</code> 让块层重新排队；重新排队的请求换了 tag，旧 tag 却已经随请求头发给了服务端。服务端按旧 tag 回应，
+内核找不到对应的请求，打印 "Double reply"，这条连接的接收线程退出；连接上其余请求从此无人接收，30 s 后超时，连接被判死，请求改走其他连接。
+920B 宿主内核 <code>6.6.0-159.4.3.154.oe2403sp4</code> 不含这个上游修复。
+guest 自己的读写由 Firecracker 的线程发起，不收这类信号，所以只在 orchestrator 做这几步 I/O 时出事。</p>
+<p><strong>修改</strong>：deltabox-dev <code>9e7202a</code>。上述 fsync 与 <code>BLKFLSBUF</code>（连同打开、关闭设备）放到一个锁定的 OS 线程上执行，执行期间屏蔽全部异步信号，
+执行完恢复原来的屏蔽字（<code>withAsyncSignalsBlocked</code>）；同步信号（<code>SIGSEGV</code>、<code>SIGBUS</code> 等）不屏蔽。发给进程的信号由其他线程接收，
+发给这个线程的信号留到恢复屏蔽字之后再处理，发送不会被打断。部署包 2026-12-01 起的 orchestrator 带这个修改。</p>
+<p><strong>验证</strong>（920B，同一负载：16 个沙箱、滚动保留 10、30 min）：</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>项</th>
+<th>修改前（同一负载的前 30 min）</th>
+<th>修改后</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Double reply</code> / 连接超时批次</td>
+<td>10 批</td>
+<td>0 / 0</td>
+</tr>
+<tr>
+<td>NBD 设备 I/O 错误</td>
+<td>有（见上）</td>
+<td>0</td>
+</tr>
+<tr>
+<td>checkpoint 客户端墙钟最大</td>
+<td>62.6 s（整段 96 min）</td>
+<td>3.6 s</td>
+</tr>
+<tr>
+<td>超过 5 s 的 checkpoint</td>
+<td>42 次（整段 96 min）</td>
+<td>0</td>
+</tr>
+<tr>
+<td>restore 逐项校验</td>
+<td>全部一致</td>
+<td>36996 / 36996 一致</td>
+</tr>
+<tr>
+<td>结束时可用沙箱</td>
+<td>—</td>
+<td>16 / 16</td>
+</tr>
+</tbody>
+</table></div>
+<p>进程级 orchestrator 在删沙箱和原生 pause 导出差量时也对 NBD 设备做 fsync，没有改，记在<a href="#d27-4-内核里记录在案的">第 27 章 K-06</a>。</p>
+<h3 id="dC-313-测试侧的教训">3.13 测试侧的教训</h3>
 <p>长跑本身也会出问题，下面几条都在实际轮次里发生过：</p>
 <ul>
 <li><strong>驱动线程要兜底</strong>：long1 结束时 16 个线程只剩 12 个（推断是截断异常没被接住），那一轮后段的负载实际不足 16 个沙箱。</li>
@@ -48227,7 +48325,7 @@ N ≤ 8 时没有出现。</p>
 <p>另有几项修复不是由长跑暴露的，不在本节展开：全量根回滚因子恒为全 1（正确性加固，单元测试覆盖，<a href="#d06">第 6 章</a>）、
 每沙箱字节配额（新功能，默认关，<a href="#d47-44-在字节上限下删哪个才能释放空间">第 47 章 §4.4</a>、<a href="#d51-44-字节上限怎么选">第 51 章 §4.4</a>）、
 仓库补齐 Firecracker 单元测试所需的测试内核（<a href="#dB-2-总表">附录 B §2</a>）。</p>
-<h3 id="dC-313-修复汇总">3.13 修复汇总</h3>
+<h3 id="dC-314-修复汇总">3.14 修复汇总</h3>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -48291,6 +48389,12 @@ N ≤ 8 时没有出现。</p>
 <td>劣化</td>
 <td>1.19 ms / 千块，60 min 时 p50 141.9 ms、120 min 时 160.7 ms（long9）</td>
 <td>0.27–0.30 ms / 千块；60 min 时 84.1 ms（long10），120 min 时 94.3 ms（long11）</td>
+</tr>
+<tr>
+<td>NBD 发送被信号打断</td>
+<td>概率 / 积累</td>
+<td>96 min 42 批连接超时，checkpoint 最长 62.6 s，设备连接耗尽后根盘 I/O 错误（2026-12-01）</td>
+<td>30 min 0 批，checkpoint 最长 3.6 s</td>
 </tr>
 </tbody>
 </table></div>

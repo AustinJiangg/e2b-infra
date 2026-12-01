@@ -19,6 +19,17 @@
      父节点就是这个 restore 目标）
 保留数由脚本自己控制，不依赖服务端上限。
 
+心跳探针：每次 dirty 的同一条 guest 命令里顺带读心跳日志行数和心跳进程状态（不多一次往返，
+记进随后那条 create 记录的 hb 字段，即这个 checkpoint 拍下时心跳的样子）。现场比较只比
+心跳 pid，心跳停了也看不出来，所以单独判：行数读不到或为 0、进程不在或不是 S/R/D 态，
+或者每 HB_CHECK_S 秒一次的直接测量里 1 秒内行数没涨（同一条 guest 命令里读两次、中间 sleep 1，
+期间没有任何 API 操作；不能拿相邻两次探针比，restore 回到刚拍的 checkpoint 会让行数回到拍照
+那一刻，碰上一次 30 s 的慢 checkpoint 就像"30 s 没涨"），都算心跳异常 —— 立刻抓现场（guest 的
+/dev/shm、心跳文件内容、心跳进程、dmesg，宿主侧 orchestrator 日志与 FC 状态），
+写进 <out>-diag-<沙箱>.txt，记一条 op=hb 的失败，停止对这个沙箱的一切操作；
+加 --keep-on-failure 时沙箱不 kill 并延长寿命，供手工查。其余沙箱照跑。
+结束时 alive 失败也抓同样的现场。
+
 检查什么：
   - 正确性：每次 restore 后现场逐项一致（「restore 现场逐项验证：x/y 一致」）；
     任何一次不一致 → 全体停手（abort），出问题的沙箱不 kill，留现场；
@@ -43,6 +54,7 @@
     --stages            默认 D（本脚本只替换 D 段；显式写 A,B,D 等会连同原样的 A/B 段一起跑）
     --out PATH          原始数据 JSON，默认当前目录下 rolling-keep<K>-<时间>.json
 环境变量:
+    HB_CHECK_S          每个沙箱多少秒直接测一次心跳是否在涨（读、sleep 1、再读），默认 60
     SPAWN_TIMEOUT       建沙箱时给的寿命（秒），默认 10800（3 h）。必须长于 --soak-seconds
                         加建沙箱和收尾的时间，否则沙箱到点被回收；worker 发现沙箱已不存在
                         （dirty 报 not found）时退出，不对着死沙箱空转。
@@ -60,8 +72,8 @@
     屏幕：D 段汇总表（create / restore 墙钟与服务端分段）、delete 次数、结束时可用沙箱数、
           逐项验证一致数、是否 abort、失败明细；自己 tee。
     JSON（--out）：与 checkpoint_concurrent.py 的 D 段同格式（stage="D"，
-          op=create/restore/delete/alive/dirty/loop/setup/diag），另加 depth=当时的保留数、
-          keep_idx=restore 目标在保留集合里的新旧序号（0=最旧）；summary["D"] 里有 keep /
+          op=create/restore/delete/alive/dirty/loop/setup/diag/hb），另加 depth=当时的保留数、
+          keep_idx=restore 目标在保留集合里的新旧序号（0=最旧）、create 的 hb=[行数, 进程状态]；summary["D"] 里有 keep /
           restore_p / 各类计数 / verified / alive / aborted。
     退出码：D 段有失败或不一致、或某段抛异常时为 1。
 """
@@ -103,6 +115,25 @@ log = cc.log
 
 # 建沙箱的寿命：spawn 默认 3600 s，跑 1 h 以上时沙箱会被回收，所以单给一个更长的值。
 SPAWN_TIMEOUT = int(os.environ.get("SPAWN_TIMEOUT", "10800"))
+HB_CHECK_S = float(os.environ.get("HB_CHECK_S", "60"))
+# 并在 dirty 命令尾部：心跳日志行数、心跳进程状态（/proc/<pid>/stat 第 3 列）
+HB_PROBE = ("; echo hb_lines=$(wc -l < %s 2>/dev/null || echo X)"
+            "; p=$(cat %s 2>/dev/null); echo hb_state=$(awk '{print $3}' /proc/$p/stat 2>/dev/null || echo X)"
+            % (cc.HB_LOG, cc.HB_PID))
+
+
+def hb_bad(lines, state):
+    """心跳快照本身是否异常（不含"不涨"，那个要看前后两次）。"""
+    return not (lines.isdigit() and int(lines) > 0 and state in ("S", "R", "D"))
+
+
+def dirty_probe(b, gen, mem_mb=8, file_mb=4):
+    """与 cc.Box.dirty 相同的改动，尾部带心跳探针；返回 (行数, 状态) 字符串。"""
+    d = b.kv(b.run("dd if=/dev/urandom of=/dev/shm/sweep bs=1M count=%d conv=notrunc 2>/dev/null; "
+                   "dd if=/dev/urandom of=%s/fsblob bs=1M count=%d conv=notrunc 2>/dev/null; "
+                   "echo %s > /dev/shm/gen; echo %s > %s/gen; sync"
+                   % (mem_mb, cc.BENCH_DIR, file_mb, gen, gen, cc.BENCH_DIR) + HB_PROBE, timeout=1800))
+    return d.get("hb_lines", "X"), d.get("hb_state", "X")
 
 
 def _gone(e):
@@ -134,6 +165,12 @@ def stage_rolling(args, store, meter, results):
         with lock:
             recs.append(r)
 
+    def collect(b, why, keep):
+        with lock:
+            hist = [o for o in recs if o.get("box") == b.label][-15:]
+        add(cc.collect_scene(b, why, hist, args, extra="当前保留集合：%s" % keep,
+                             hb_hist=getattr(b, "hb", {}).get("hist")))
+
     def worker(b):
         rng = random.Random(hash(b.label))
         try:
@@ -143,6 +180,8 @@ def stage_rolling(args, store, meter, results):
             add({"op": "setup", "box": b.label, "ok": False, "err": str(e)})
             return
         keep = []                    # 保留集合，按 checkpoint 先后
+        hb = {"since": time.monotonic(), "hist": []}
+        b.hb = hb
         r = b.create("g0")
         r["depth"] = 0
         add(r)
@@ -155,16 +194,37 @@ def stage_rolling(args, store, meter, results):
                 gen += 1
                 g = "g%d" % gen
                 try:
-                    b.dirty(g, mem_mb=8, file_mb=4)
+                    lines, state = dirty_probe(b, g)
                 except Exception as e:      # noqa: BLE001
                     add(b.fail({"op": "dirty", "box": b.label, "gen": g, "depth": len(keep)}, "dirty", e))
                     if _gone(e):
                         log("  !! %s 沙箱 %s 已不存在，worker 退出：%s" % (b.label, b.id, str(e)[:160]))
                         return
                     continue
+                # 1b. 心跳：快照异常；或每 HB_CHECK_S 秒直接测一次，1 秒内没涨
+                now = time.monotonic()
+                why = None
+                if hb_bad(lines, state):
+                    why = "心跳快照异常"
+                elif now - hb["since"] >= HB_CHECK_S:
+                    hb["since"] = now
+                    t = b.kv(b.run("echo hb_a=$(wc -l < %s 2>/dev/null || echo X); sleep 1; "
+                                   "echo hb_b=$(wc -l < %s 2>/dev/null || echo X)" % (cc.HB_LOG, cc.HB_LOG), timeout=120))
+                    a, z = t.get("hb_a", "X"), t.get("hb_b", "X")
+                    if not (a.isdigit() and z.isdigit() and int(z) - int(a) >= 2):
+                        why = "心跳 1 s 内没涨（%s → %s）" % (a, z)
+                hb["hist"].append((round(time.time(), 3), g, lines, state, b.last_op))
+                del hb["hist"][:-20]
+                if why:
+                    add({"op": "hb", "box": b.label, "sandbox": b.id, "ok": False, "gen": g,
+                         "err": "%s：hb_lines=%s hb_state=%s，上一次操作 %s" % (why, lines, state, b.last_op),
+                         "err_stage": "heartbeat", "depth": len(keep)})
+                    collect(b, why, keep)
+                    return
                 # 2. checkpoint
                 r = b.create(g)
                 r["depth"] = len(keep)
+                r["hb"] = [lines, state]
                 add(r)
                 if r.get("ok"):
                     keep.append(r["id"])
@@ -199,7 +259,12 @@ def stage_rolling(args, store, meter, results):
             ok, d = b.alive()
         except Exception as e:      # noqa: BLE001
             ok, d = False, {"err": "%s: %s" % (type(e).__name__, e)}
-        add({"op": "alive", "box": b.label, "ok": ok, "detail": d, "final_keep": len(keep)})
+        rec = {"op": "alive", "box": b.label, "ok": ok, "detail": d, "final_keep": len(keep)}
+        if not ok:
+            rec["err"] = "结束时不可用（命令 / 写盘 / 心跳 hb0→hb1）：%s" % d
+        add(rec)
+        if not ok:
+            collect(b, "结束时 alive 失败：%s" % d, keep)
 
     def worker_guarded(b):
         try:
@@ -246,6 +311,7 @@ def stage_rolling(args, store, meter, results):
         "aborted": abort.is_set(),
     }
     cc.print_errors(recs)
+    cc.print_scenes(recs)
     kept = [b for b in boxes if getattr(b, "keep", False)]
     for b in boxes:
         if b not in kept:

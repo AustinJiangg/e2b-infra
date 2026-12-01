@@ -511,6 +511,89 @@ class Box:
             pass
 
 
+KEEP_ALIVE_S = 6 * 3600          # 留现场的沙箱延长到这么久
+
+GUEST_DIAG = r"""
+echo '## uptime'; uptime; cat /proc/loadavg
+echo '## /dev/shm'; ls -la --time-style=full-iso /dev/shm 2>&1; df -h /dev/shm / 2>&1; mount 2>&1 | grep -E ' /dev/shm | / '
+echo '## hb.log'; stat __L__ 2>&1; echo "bytes=$(wc -c < __L__ 2>&1) lines=$(wc -l < __L__ 2>&1)"
+echo '-- head'; head -c 80 __L__ 2>&1 | od -c | head -6
+echo '-- tail'; tail -c 80 __L__ 2>&1 | od -c | head -6
+echo '## 心跳进程'; p=$(cat __P__ 2>&1); echo "hb.pid=$p"
+cat /proc/$p/status 2>&1 | head -12; echo "wchan=$(cat /proc/$p/wchan 2>&1)"; cat /proc/$p/stack 2>&1 | head -20; ls -l /proc/$p/fd 2>&1
+echo '## 进程'; ps -eo pid,ppid,stat,etimes,wchan:24,args 2>&1 | head -80
+echo '## 内存'; free -m 2>&1; grep -E 'Shmem|MemAvailable|Committed_AS' /proc/meminfo
+echo '## dmesg'; dmesg 2>&1 | tail -100
+""".replace("__L__", HB_LOG).replace("__P__", HB_PID)
+
+
+
+
+def collect_scene(b, why, hist, args, extra="", hb_hist=None):
+    """沙箱出问题（心跳异常、结束时 alive 失败）时抓现场：guest 的 /dev/shm、心跳文件内容、心跳进程、
+    进程表、内存、dmesg，宿主侧 FC 实例信息与 orchestrator 日志。写进 <out 去掉 .json>-diag-<沙箱>.txt，
+    返回一条 op=diag 的记录（ok=True，不重复计失败）。--keep-on-failure 时沙箱不 kill 并延长寿命。"""
+    t0 = time.time()
+    try:
+        guest = b.run(GUEST_DIAG, timeout=120)
+    except Exception as e:      # noqa: BLE001
+        guest = "<guest 命令失败：%s: %s>" % (type(e).__name__, e)
+    fc = fc_get(b.id) or {}
+    console = grab_orchestrator_log(b.id, since_s=900)
+    base = os.path.splitext(args.out)[0] if getattr(args, "out", None) else "soak"
+    path = "%s-diag-%s.txt" % (base, b.label)
+    with open(path, "w") as f:
+        f.write("沙箱 %s（%s）\n原因：%s\n采集时刻：%s\n%s\n\n"
+                % (b.label, b.id, why, time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t0)), extra))
+        if hb_hist:
+            f.write("## 最近 20 次心跳探针（墙钟, 代号, 行数, 状态, 探针前的上一次操作）\n")
+            for h in hb_hist:
+                f.write("  %s.%03d %s\n" % (time.strftime("%H:%M:%S", time.localtime(h[0])), int(h[0] % 1 * 1000), h[1:]))
+            f.write("\n")
+        f.write("## 最近 15 条操作记录\n")
+        for o in hist:
+            f.write("  %s\n" % {k: v for k, v in o.items() if k not in ("phases", "scene")})
+        f.write("\n## FC 实例信息\n  %s\n" % fc)
+        f.write("\n## guest 现场\n%s\n" % guest)
+        f.write("\n## orchestrator 日志（本沙箱，最近 15 分钟）\n" + "\n".join(console) + "\n")
+    kept = ""
+    if getattr(args, "keep_on_failure", False):
+        b.keep = True
+        try:
+            b.sbx.set_timeout(KEEP_ALIVE_S)
+            kept = "，沙箱保留 %d h" % (KEEP_ALIVE_S // 3600)
+        except Exception as e:      # noqa: BLE001
+            kept = "，延长沙箱寿命失败：%s" % e
+    log("  !! %s 沙箱 %s %s；现场已写 %s（%.1f s）%s" % (b.label, b.id, why, path, time.time() - t0, kept))
+    return {"stage": "D", "op": "diag", "box": b.label, "sandbox": b.id, "ok": True, "why": why, "file": path,
+            "guest": guest[-20000:], "fc": fc, "console": console[-200:]}
+
+
+def print_scenes(recs):
+    """结尾汇总里打印每份现场的摘要（心跳文件、心跳进程、dmesg 尾部），report 一次就能看到。"""
+    for r in [x for x in recs if x.get("op") == "diag" and x.get("guest")]:
+        log("")
+        log("  现场摘要 %s（%s）：%s" % (r["box"], r["sandbox"], r.get("why")))
+        log("    全文：%s" % r.get("file"))
+        g = r["guest"].splitlines()
+
+        def sec(name, n):
+            try:
+                i = next(k for k, l in enumerate(g) if l.startswith("## " + name))
+            except StopIteration:
+                return []
+            body = []
+            for l in g[i + 1:]:
+                if l.startswith("## "):
+                    break
+                body.append(l)
+            return body[:n] if n > 0 else body[n:]
+        for name, n in (("hb.log", 16), ("心跳进程", 12), ("dmesg", -12)):
+            log("    -- %s" % name)
+            for l in sec(name, n):
+                log("      " + l[:200])
+
+
 def spawn(n, template, store, label_prefix, timeout=3600):
     """并行建 n 个沙箱（建沙箱本身也是并发的一部分，一起量）。"""
     boxes = [None] * n
@@ -923,8 +1006,16 @@ def stage_d(args, store, meter, results):
             ok, d = b.alive()
         except Exception as e:      # noqa: BLE001
             ok, d = False, {"err": "%s: %s" % (type(e).__name__, e)}
+        rec = {"stage": "D", "op": "alive", "box": b.label, "ok": ok, "detail": d}
+        if not ok:
+            rec["err"] = "结束时不可用（命令 / 写盘 / 心跳 hb0→hb1）：%s" % d
         with lock:
-            recs.append({"stage": "D", "op": "alive", "box": b.label, "ok": ok, "detail": d})
+            recs.append(rec)
+            hist = [o for o in recs if o.get("box") == b.label][-15:]
+        if not ok:
+            scene = collect_scene(b, "结束时 alive 失败：%s" % d, hist, args)
+            with lock:
+                recs.append(scene)
 
     def worker_guarded(b):
         """restore 之后 guest 失联（envd 45 s 没回来）时，不 kill：留着现场，先记 FC 的
@@ -1007,6 +1098,7 @@ def stage_d(args, store, meter, results):
         "alive": "%d/%d" % (sum(1 for r in alive if r.get("ok")), len(alive)),
     }
     print_errors(recs)
+    print_scenes(recs)
     fails = [r for r in recs if r.get("err_stage")]
     if fails:
         log("")

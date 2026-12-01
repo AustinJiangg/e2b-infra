@@ -861,6 +861,14 @@ def main():
                 sys.exit("上一轮还在跑（pid %d），先 bash test950.sh status 看进度" % prev["pid"])
         except OSError:
             pass
+    if args.stack in ("both", "criu") and not args.fg:
+        # 每次切到进程级，950.sh 都先核对部署目录的 SHA256SUMS，对不上就停在切栈那一刻，前面的步骤白跑
+        # （2026-12-01 在 920B 上 long 跑完沙箱级 13 分钟后才停在这里）。转后台之前先查一次。
+        r = subprocess.run(["sha256sum", "--quiet", "-c", "SHA256SUMS"], cwd=DEPLOY, capture_output=True, text=True)
+        if r.returncode != 0:
+            sys.exit("criu-rollback/deploy 的校验清单对不上，不开测（切到进程级时 950.sh 也会停在这里）：\n%s\n"
+                     "先 git status 看仓库有没有被改动；没有改动就是提交时漏更了 SHA256SUMS，把这几行发给维护方。"
+                     % (r.stdout + r.stderr).strip())
     if CHECK_SMAP and not args.fg:
         # 转后台之前先查一次，不能开测时直接在终端上说
         problems = smap_problems(smap_state())

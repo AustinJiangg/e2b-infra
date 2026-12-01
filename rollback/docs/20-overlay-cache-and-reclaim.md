@@ -147,7 +147,7 @@ rename 的修复前后对比（新 920B，2026-10-08，调试内核，每组 300
 
 修复后仍有零星单发：约 95 组、每组 300 轮里共 2 次（一次记在 rename 上，一次记在追加写上）。后一次在 rename 路径上没有任何诊断输出，
 推断来自目录 copy-up（真实的 upper 里已经有这个目录，而 overlay inode 认为还没有 upper）。操作返回错误、不改数据，50 ms 后视图一致。
-没有继续追，列在 [27](27-known-limits.md)。
+没有继续追，列在 [27](27-known-limits.md)。压测判据因此放行单发的 `ENOTEMPTY`、拦连续多次的（[33](33-testing-and-debug-kernel.md) §5.4）。
 
 rmdir 的修复由 `stress_delete_dense.py` 验证：200 轮随机 checkpoint / restore / delete，同时三类负载——宿主驱动、可逐条校验的"删文件、`rm -rf` 目录、在被删的名字上重建"，
 4 个 root worker 在切换中间不停删和重建，一个被 CRIU dump/restore 的用户进程循环删建。发布版和调试内核各一次，清单校验 192 次 0 失败，
@@ -397,7 +397,7 @@ guest 的内核参数让这些只进环形缓冲区、不上串口，性能影�
 每一轮内核改动之后都重跑同一套东西，判据也相同（脚本与判据的定义见 [33](33-testing-and-debug-kernel.md)）：
 
 - 8 组并发压测（全部操作、只读、三种写的组合、只 rename、只追加、只相对路径写、无 worker、ENOSPC），每组 300 轮、6 个 root worker；
-  判据是正常跑完、dmesg 与串口关键词零命中、worker 没有 `ENOENT` 与 `ESTALE` 以外的错误、心跳不过期，调试内核另要求 `debug_locks=1`。
+  判据是正常跑完、dmesg 与串口关键词零命中、worker 没有 `ENOENT` 与 `ESTALE` 以外的错误（单发的 `ENOTEMPTY` 除外，见 [33](33-testing-and-debug-kernel.md) §5.4）、心跳不过期，调试内核另要求 `debug_locks=1`。
 - 探针：`probe_fd_rollback`、`probe_mmap_rollback`、`probe_move_cost`、`probe_estale`、`probe_estale_file`、`probe_leak`、`probe_umount`、`probe_whiteout_bug`，逐项与前一轮验证比对。
 - 功能回归：`verify_fixes`、`verify_gsd`、`verify_multitree`。
 

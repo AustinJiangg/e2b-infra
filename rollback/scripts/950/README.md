@@ -181,7 +181,7 @@ bash run.sh smoke --python "$(command -v python3)"   # 在 build.sh -i 装 SDK �
 | `hdbss` | 约 4 分钟（每个 order；扫描时每个 order 另加约 1 分钟重启） | HDBSS 证据（L1 / L2 / L3 + order 核实）、写密集基准、汇总表；`--orders` 扫 buffer 大小（见 [§2.4](#24-hdbss)） | 无 FAIL：checkpoint / restore 没失败、md5 一致、order 核实生效；性能数字不判。后端不是 `hdbss` 时整档 SKIP |
 | `special` | 920B 上约 25 分钟 | T18 重启、T21 四条故障注入、T37 两道配额闸。逐条给 nomad job 的 task 加一个 env 并重启（共 8 次），每次等 API 接单再跑用例；全部跑完、中途失败或 Ctrl-C 都把 job 恢复成开跑前的定义。必须带 `--allow-restart`；机器上还有沙箱时还要 `--kill-sandboxes-ok`。T38 要特制的 FC，这里判 SKIP | 无 FAIL；SUMMARY 末尾「改 env 重启与 job 恢复」一节写明恢复结果 |
 | `idle` | 约 15 分钟 | 空闲之后的 restore：`crtest/bench/idle_restore.py`，按手册第 32 章 §7 的测法循环「空闲 T 秒 → checkpoint cpB → restore cpA → 删 cpB」，T = 0 / 0.5 / 2 / 5 / 10 s，另加「不拍 cpB」与「guest 忙循环」两组对照；每次 restore 后逐项校验 | restore 全部成功、现场一致；耗时只记录 |
-| `soak` | `--hours N`，默认 8 | 混合稳态 D 段与滚动保留 keep 10 各 16 个沙箱、各占总时长的 40%；T36 全规模（16 沙箱 × 1800 秒）；串行 restore 5000 次。前后各记一次宿主资源（内存、netns、nat 规则、conntrack、orchestrator RSS 与 fd、产物目录），写进 `resources.md` | 各项无 FAIL；资源只记录不判 |
+| `soak` | `--hours N`，默认 8 | 混合稳态 D 段与滚动保留 keep 10 各 16 个沙箱、各占总时长的 40%；T36 全规模（16 沙箱 × 1800 秒）；串行 restore 5000 次。前后各记一次宿主资源（内存、netns、nat 规则、conntrack、orchestrator RSS 与 fd、产物目录），写进 `resources.md`。两段 16 沙箱长跑带 `--keep-on-failure`：滚动保留段每轮在写脏页的同一条 guest 命令里读一次心跳、每 60 s 直接测一次心跳是否在涨；两段结尾检查命令、写盘、心跳。出问题时当场抓 guest（`/dev/shm`、心跳文件、心跳进程、dmesg）与宿主（FC 状态、orchestrator 日志）的现场，写 `soak-*-diag-<沙箱>.txt`，摘要打在该项日志末尾，沙箱保留 6 h | 各项无 FAIL；资源只记录不判 |
 | `long` | 不自动跑 | 只打印清单与命令（见 [§6](#6-长测清单)）；其中的大部分已由 `soak` 自动跑 | — |
 
 ### 2.1 `smoke`

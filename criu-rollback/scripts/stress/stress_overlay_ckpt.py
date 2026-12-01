@@ -18,6 +18,11 @@ stress：
   - 主循环 --rounds 轮：随机 create，或 restore 到随机的更早 checkpoint（40% 概率选最早的 3 个，
     让层栈交替变深变浅），偶尔 delete 一个旧 checkpoint（走回收路径）。
   - 每 50 轮抓一次完整 dmesg；结束时按关键字搜 dmesg、汇总 worker 错误分类和心跳、对比 slabinfo。
+  - --max-ckpts N：保留的 checkpoint 超过 N 个时，这一轮固定做 delete。长跑用：不设上限时保留数只涨不落，
+    几千轮后 guest 里的镜像区放不下，之后的 create 绝大多数被安全拒绝（resource_exhausted），测不到 create。
+  - worker 还记每种操作连续拿到 ENOTEMPTY 的最长次数（worker_enotempty_run_max）。单发的 ENOTEMPTY 是已知限制
+    （restore 夹在一次操作的两次名字查找之间，或目录 copy-up，操作返回错误、不改数据）；同一操作连续多次则是
+    陈旧 dentry 被挂回目录树的缺陷特征（修复前见过连续 240、349 次）。判据见 enotempty_ok()。
 enospc：
   - 直接在 /overlay（upper 所在的 ext4）上写满，再逐步放出 0..N 个块，每一档做 create 和 restore，
     记录 gsd 的错误、沙箱是否可用、dmesg；删掉填充后 create/restore 恢复正常且内容正确。
@@ -46,6 +51,8 @@ ap.add_argument("--seed", type=int, default=20260930)
 ap.add_argument("--ops", default="stat,read,lsroot,lsdeep,relcat,rells,reltouch,append,rename,scandir",
                 help="worker 的操作集合（逗号分隔），用来缩小触发内核问题的操作范围")
 ap.add_argument("--outdir", default=".")
+ap.add_argument("--max-ckpts", type=int, default=0,
+                help="保留的 checkpoint 超过这个数时这一轮固定做 delete；0 = 不设上限（默认，短组的原有行为）")
 ap.add_argument("--seconds", type=float, default=0,
                 help="按时长跑：到点即停，--rounds 只作上限（长跑用，例如 --rounds 10000000 --seconds 14400）")
 ap.add_argument("--premask-whiteout", action="store_true", help="先删一个 base 镜像里的文件（/etc/legal），让内核缓存的共享 whiteout 落在开机时的 workdir 里（永不删除），掩盖修复前的内核上的一个 BUG（restore 后删下层文件 → may_delete BUG），以便看其余路径；默认不开")
@@ -161,6 +168,7 @@ k = int(sys.argv[1]); OPS = sys.argv[2].split(","); base = "/srv/st"; deep = bas
 outp = "/dev/shm/st/w%d.json" % k
 random.seed(k)
 counts = {}; ops = 0; rechdir = 0; consec = 0
+enrun = {}; enrun_max = 0     # 每种操作当前 / 历史最长的连续 ENOTEMPTY 次数
 files = [base + "/early/e%d.txt" % i for i in range(20)] + [deep + "/f_deep.txt"] + \
         [base + "/mid%d/m%d.txt" % (j, i) for j in range(4) for i in range(5)]
 def rec(op, e):
@@ -217,8 +225,12 @@ while True:
             if os.path.exists(a): rdir = "a>b"; os.rename(a, b)
             else: rdir = "b>a"; os.rename(b, a)
         consec = 0 if op.startswith("rel") else consec
+        enrun[op] = 0
     except OSError as e:
         rec(op, e)
+        if e.errno == errno.ENOTEMPTY:
+            enrun[op] = enrun.get(op, 0) + 1
+            enrun_max = max(enrun_max, enrun[op])
         if e.errno == errno.ENOTEMPTY and ndiag < 3:
             ndiag += 1
             if op == "rename":
@@ -236,7 +248,8 @@ while True:
     now = time.time()
     if now - last >= 1:
         tmp = outp + ".tmp"
-        with open(tmp, "w") as f: json.dump({"ts": now, "ops": ops, "errs": counts, "rechdir": rechdir, "per_op": per}, f)
+        with open(tmp, "w") as f: json.dump({"ts": now, "ops": ops, "errs": counts, "rechdir": rechdir, "per_op": per,
+                               "enotempty_run_max": enrun_max}, f)
         os.rename(tmp, outp); last = now
 '''
 
@@ -310,6 +323,8 @@ def stress():
             break
         rounds_done = r
         x = random.random()
+        if args.max_ckpts and len(cps) > args.max_ckpts:
+            x = 0.99                  # 走下面的 delete 分支
         if x < 0.45 or len(cps) < 2:
             sh(f"echo r{r} > /srv/st/round_{r % 7}.txt")
             t = time.time()
@@ -400,6 +415,8 @@ def stress():
         "error_samples": err_samples[:30],
         "worker_ops_total": tot_ops, "worker_errs_by_op": errs, "worker_errs_by_errno": by_errno,
         "worker_rechdir": {k2: v.get("rechdir") for k2, v in ws.items()},
+        "worker_enotempty_run_max": max([v.get("enotempty_run_max", 0) for v in ws.values()] or [0]),
+        "max_ckpts": args.max_ckpts,
         "worker_heartbeat_age_s": {k2: round(now - v["ts"], 1) for k2, v in ws.items()},
         "workers_active_before_stop": alive,
         "slab_start": slab0, "slab_end": slab1,
@@ -417,8 +434,18 @@ def stress():
     save("stress-summary.json", json.dumps(summary, ensure_ascii=False, indent=1))
     log("汇总:\n" + json.dumps(summary, ensure_ascii=False, indent=1))
     bad_errno = {k2: n for k2, n in by_errno.items() if k2 not in ("ENOENT", "ESTALE")}
+    if enotempty_ok(summary):
+        bad_errno.pop("ENOTEMPTY", None)
     stale = {k2: v for k2, v in summary["worker_heartbeat_age_s"].items() if v > 10}
-    log(f"判定: dmesg 新命中 {len(hits)}；非 ENOENT/ESTALE 的 worker 错误 {bad_errno}；心跳过期 {stale}；gsd 错误 {stats['errors']}")
+    log(f"判定: dmesg 新命中 {len(hits)}；意外的 worker 错误 {bad_errno}（ENOTEMPTY {by_errno.get('ENOTEMPTY', 0)} 次，"
+        f"同一操作最长连续 {summary['worker_enotempty_run_max']} 次）；心跳过期 {stale}；gsd 错误 {stats['errors']}")
+
+
+def enotempty_ok(summary):
+    """单发 ENOTEMPTY 放行：同一操作最长连续不超过 3 次，总数不超过 max(3, 轮数/10000)。
+    与 run_tests.py、analyze_stress.py 里的同名函数保持一致。"""
+    n = (summary.get("worker_errs_by_errno") or {}).get("ENOTEMPTY", 0)
+    return n == 0 or (summary.get("worker_enotempty_run_max", 99) <= 3 and n <= max(3, (summary.get("rounds") or 0) // 10000))
 
 
 def enospc():

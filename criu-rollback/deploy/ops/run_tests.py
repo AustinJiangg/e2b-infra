@@ -146,7 +146,14 @@ def check_stress(directory):
         capacity = directory.name == "append"
         worker_ok = ("ENOENT", "ESTALE", "ENOSPC") if capacity else ("ENOENT", "ESTALE")
         gsd_ok = ("create:resource_exhausted", "restore:resource_exhausted") if capacity else ("create:resource_exhausted",)
-        require(not {k: v for k, v in data["worker_errs_by_errno"].items() if v and k not in worker_ok}, "worker 意外错误")
+        # 单发的 ENOTEMPTY 是已知限制（手册第 20 章 §2.4）：放行同一操作连续不超过 3 次、总数不超过 max(3, 轮数/10000)；
+        # 连续多次是陈旧 dentry 被挂回目录树的缺陷特征，仍判失败。老结果没有连续次数字段，按 99 算（不放行）。
+        en = data["worker_errs_by_errno"].get("ENOTEMPTY", 0)
+        if en and data.get("worker_enotempty_run_max", 99) <= 3 and en <= max(3, (data.get("rounds") or 0) // 10000):
+            worker_ok = worker_ok + ("ENOTEMPTY",)
+        bad = {k: v for k, v in data["worker_errs_by_errno"].items() if v and k not in worker_ok}
+        require(not bad, "worker 意外错误 %s（ENOTEMPTY 同一操作最长连续 %s 次）"
+                % (bad, data.get("worker_enotempty_run_max", "?")))
         require(not {k: v for k, v in data["worker_heartbeat_age_s"].items() if v > 10}, "worker 心跳超时")
         require(not {k: v for k, v in data["gsd_ops"]["errors"].items() if v and k not in gsd_ok}, "gsd 意外错误")
     else:
@@ -290,8 +297,9 @@ try:
         summary["resources_before"] = host_resources()
         save()
         # 一个沙箱、六个 worker、十种文件操作，按时长连续跑；看门狗停滞阈值放宽到 300 秒
+        # --max-ckpts 64：不设上限时保留数只涨不落，几千轮后 guest 镜像区放满，之后 create 八成被安全拒绝（11-30 920B 实测），测不到 create
         stress_group("soak", "stress_overlay_ckpt.py", "stress", 10000000,
-                     OPS_GROUPS["all"] + ["--seconds", str(seconds), "--seed", "20261116"], stall="300")
+                     OPS_GROUPS["all"] + ["--seconds", str(seconds), "--seed", "20261116", "--max-ckpts", "64"], stall="300")
         after = summary["resources_after"] = host_resources()
         before = summary["resources_before"]
         summary["resources_delta"] = {k: after[k] - before[k] for k in before

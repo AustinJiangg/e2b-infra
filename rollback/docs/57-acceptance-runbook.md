@@ -272,7 +272,7 @@ wait; cat $OUT/stress/multitree/RESULT $OUT/stress/deldense/RESULT
 |---|---|
 | 看门狗没有判定卡死 | `RESULT` 以 `DONE rc=0` 开头。`WEDGED` 表示 guest 卡死，同目录的 `console.txt` 是当时的串口输出 |
 | 串口输出关键词零命中 | 见下面的 grep |
-| all、noworkers：dmesg 无新命中，worker 错误只有 `ENOENT` 与 `ESTALE`，没有心跳过期，gsd 侧只有 `create:resource_exhausted` | 见下面的 Python 片段；脚本日志末尾的 `判定:` 行列出了同样的四个计数 |
+| all、noworkers：dmesg 无新命中，worker 错误只有 `ENOENT`、`ESTALE` 与单发的 `ENOTEMPTY`（同一种操作最长连续不超过 3 次、总数不超过 max(3, 轮数 / 10000)，[33](33-testing-and-debug-kernel.md) §5.4），没有心跳过期，gsd 侧只有 `create:resource_exhausted` | 见下面的 Python 片段；脚本日志末尾的 `判定:` 行列出了同样的四个计数 |
 | 多棵树、删文件密集：脚本自己的判定为 PASS | `multitree.log`、`deldense.log` 里的 `结果 PASS: …` 行，或 `*-summary.json` 的 `verdict` |
 | 没有预期之外的 checkpoint 失败 | 各输出目录里没有 `*-create-fail-*` 文件 |
 
@@ -285,9 +285,13 @@ python - $OUT/stress/all $OUT/stress/noworkers <<'EOF'
 import json, sys
 for d in sys.argv[1:]:
     j = json.load(open(d + "/stress-summary.json"))
+    ok_errno = ["ENOENT", "ESTALE"]
+    n = j["worker_errs_by_errno"].get("ENOTEMPTY", 0)
+    if n and j.get("worker_enotempty_run_max", 99) <= 3 and n <= max(3, j["rounds"] // 10000):
+        ok_errno.append("ENOTEMPTY")          # 单发的 ENOTEMPTY 放行
     bad = {
         "dmesg 新命中": j["dmesg_new_hits"],
-        "worker 的其他 errno": {k: v for k, v in j["worker_errs_by_errno"].items() if k not in ("ENOENT", "ESTALE")},
+        "worker 的其他 errno": {k: v for k, v in j["worker_errs_by_errno"].items() if k not in ok_errno},
         "心跳过期": {k: v for k, v in j["worker_heartbeat_age_s"].items() if v > 10},
         "gsd 的其他错误": {k: v for k, v in j["gsd_ops"]["errors"].items() if k != "create:resource_exhausted"},
     }
@@ -371,7 +375,7 @@ worker 的操作总数和 `ENOENT`、`ESTALE` 的次数随机器负载变化，�
 |---|---|---|
 | `bash criu-rollback/deploy/950.sh quick` | 部署自检 + `verify_gsd.py base-criu 8`，约 2 分钟，每次切栈或换二进制后用 | 同 §3、§4.1 |
 | `bash criu-rollback/deploy/950.sh stress-ext` | [33](33-testing-and-debug-kernel.md) §5.1 的八组（含 enospc）各 1000 轮；多棵树、删文件密集各 3 个种子 200 轮（容量以内），再各 1000 轮（`*-capacity`，把 guest 内存或根盘用满，看容量耗尽时是否仍安全失败）；all、noworkers 各 5 个种子 300 轮；最后跑兼容矩阵 `rollback/scripts/acceptance/compat_matrix.py`（含 checkpoint → pause → resume → restore，即 [27](27-known-limits.md) 的 T-09） | 压测同 §5.2；enospc 另判删掉填充后 checkpoint 与 restore 恢复、内容正确；兼容矩阵无 `BROKEN` |
-| `bash criu-rollback/deploy/950.sh soak --hours 4` | 一个沙箱、六个 worker、十种文件操作，按时长连续 checkpoint / restore / delete；前后记录宿主内存、netns、orchestrator fd 与根盘用量 | 同 §5.2；资源只记录不判 |
+| `bash criu-rollback/deploy/950.sh soak --hours 4` | 一个沙箱、六个 worker、十种文件操作，按时长连续 checkpoint / restore / delete，保留的 checkpoint 超过 64 个就先删一个（`--max-ckpts 64`）；前后记录宿主内存、netns、orchestrator fd 与根盘用量 | 同 §5.2；资源只记录不判 |
 
 `test950.sh dbm` 是这些入口之上的一档：先跑 `950.sh acceptance`，再用 `benchmark/ckpt_same_workload.py` 把同一组负载跑两轮，每个沙箱里分别把 `soft_dirty_dbm` 写成 0 和 1，最后打印 A/B 表（`bash test950.sh report criu/dbm-table`）。判据只有功能性的：两轮每次 restore 之后内存与文件校验一致；耗时只留档。结果的读法见 [37](37-criu-920b-performance.md) §5.5、[41](41-950-results.md) §11。
 

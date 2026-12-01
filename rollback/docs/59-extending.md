@@ -146,7 +146,7 @@ Go 侧和 Python 侧的生成代码都要重新生成；SDK 的 `CheckpointInfo`
 
 1. 用发布版和调试版两种配置各编一个内核，**各建一个模板**（调试内核的 guest 内存给 4096 MB）。调试版配置在发布版基础上打开 KASAN、lockdep、链表与对象调试，并且**必须关掉 `VMGENID`**，否则 lockdep 会在沙箱从快照恢复时自己关掉（[33](33-testing-and-debug-kernel.md)）。
 2. 调试内核上跑：8 组并发压测（每组 300 轮、6 个 root worker）、多树压测、删文件密集压测、`probe_whiteout_bug.py`、`probe_leak.py`、`probe_umount.py`。
-   判据：dmesg 与串口输出关键词零命中、worker 没有 `ENOENT` 与 `ESTALE` 以外的错误（删文件密集压测另允许 `EEXIST`、`ENOTEMPTY`）、每组跑完 `debug_locks` 仍为 1。
+   判据：dmesg 与串口输出关键词零命中、worker 没有 `ENOENT` 与 `ESTALE` 以外的错误（单发的 `ENOTEMPTY` 除外；删文件密集压测另允许 `EEXIST`、`ENOTEMPTY`，见 [33](33-testing-and-debug-kernel.md) §5.4）、每组跑完 `debug_locks` 仍为 1。
 3. 发布版内核上把同一套再跑一遍。调试内核慢、时序不同，有的竞争只在发布版上撞得到（whiteout 缓存问题的并发表现就是这样），两者不能互相代替。
 4. 所有探针的结果与上一轮逐项比对；功能验证全部重跑。
 

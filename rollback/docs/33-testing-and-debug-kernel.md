@@ -364,16 +364,21 @@ ODEBUG  blocked for more than  hung_task  soft lockup  rcu.*stall  detected stal
 |---|---|
 | 看门狗的 `RESULT` 以 `DONE rc=0` 开头 | 脚本自己跑完，没有被判定卡死 |
 | dmesg 与串口输出的关键词新命中都是 0 | 两处都要看：guest 一旦崩了就读不了 dmesg，只剩串口 |
-| worker 的错误只在允许范围内 | `stress_overlay_ckpt.py` 只允许 `ENOENT` 与 `ESTALE`；`stress_delete_dense.py` 另外允许 `EEXIST` 与 `ENOTEMPTY` |
+| worker 的错误只在允许范围内 | `stress_overlay_ckpt.py` 允许 `ENOENT`、`ESTALE`，以及单发的 `ENOTEMPTY`（同一种操作最长连续不超过 3 次、总数不超过 max(3, 轮数 / 10000)）；`stress_delete_dense.py` 另外允许 `EEXIST` 与 `ENOTEMPTY` |
 | 没有心跳过期 | 每个 worker 每秒写一次统计，超过 10 秒没更新即视为卡住 |
 | gsd 侧的错误只有 `create:resource_exhausted` | 快照存储放不下时的预期保护；其他任何错误都要查 |
 | 调试内核上另加：结束时 `debug_locks` 为 1 | 见 §7 |
 
 worker 为什么允许出错：restore 会把 worker 脚下的目录树整个换成另一个时刻的样子，它刚要访问的文件可能在目标时刻并不存在（`ENOENT`），
 它的当前目录可能已经属于被丢弃的时间线（`ESTALE`，[48](48-semantics-and-limits.md)）。这两种是切换的语义后果，不是缺陷。删文件密集的场景里，worker 自己删了又建的名字与 restore 换进来的内容相撞，还会得到 `EEXIST` 与 `ENOTEMPTY`。
+`stress_overlay_ckpt.py` 里的 `ENOTEMPTY` 分两种看。单发的一次是已知限制：restore 夹在一次 rename 的两次名字查找之间，或者撞上目录 copy-up，
+操作返回错误、不改数据，随后视图一致（[20](20-overlay-cache-and-reclaim.md) §2.4）。同一种操作连续拿到多次则是另一回事：
+修复前见过连续 240 次、349 次，原因是被丢弃时间线的 dentry 被挂回了目录树，之后每次查这个名字都命中它。所以 worker 除了按 errno 计数，
+还记每种操作连续拿到 `ENOTEMPTY` 的最长次数（`worker_enotempty_run_max`），判据只放行单发：同一种操作最长连续不超过 3 次、总数不超过 max(3, 轮数 / 10000)。
+2026-11-30 的 4 小时 soak（13.2 万轮）里出现过 2 次，同一时刻两个 worker 各追加写一次，正好赶上一次 restore 换层。
 除此之外的任何 errno——修复过程中出现过 `ELOOP`、`ENXIO`、`ENOTDIR`——都要当作内核里的真实问题去查。
 
-`stress_overlay_ckpt.py` 自己只在日志末尾打印一行 `判定:`，把上面几项的原始计数列出来，不给出 PASS 或 FAIL，退出码也不反映判定；按上表逐条对照的工作在 2026-10-08 的验证里是由结果目录 `tools/` 下的一个汇总脚本做的。
+`stress_overlay_ckpt.py` 自己只在日志末尾打印一行 `判定:`，把上面几项的原始计数列出来（`ENOTEMPTY` 的次数与最长连续次数也在里面），不给出 PASS 或 FAIL，退出码也不反映判定；按上表逐条对照的工作在 2026-10-08 的验证里是由结果目录 `tools/` 下的一个汇总脚本做的。
 它在遇到预期之外的 checkpoint 失败时，会把完整报错和当时的 gsd 日志存成 `stress-create-fail-r<轮次>.txt`，这类文件出现就必须查。
 
 压测脚本还记录了内核 slab 里 `mnt_cache` 等对象在起止之间的增量。它不是判据，但值得顺手看一眼：修改前每次切换都会漏掉一组私有 mount，这个数会随轮数稳定上涨（[20](20-overlay-cache-and-reclaim.md) 的"回收：被换下的层、mount 与缓存引用"一节）。泄漏的专门检验是 `probe_leak.py`（§6）。

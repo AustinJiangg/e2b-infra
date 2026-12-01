@@ -95,7 +95,7 @@ bash test950.sh report
 | quick | `run.sh smoke`：预检、SDK 自检、能力、FC 身份、59 项正确性 | `950.sh quick`：部署自检 + `verify_gsd.py` | 5 分钟（沙箱级 smoke 45 秒、进程级 5 秒，其余是两次切栈各约 70 秒） |
 | standard | `smoke` + `func`（16 个用例、兼容矩阵、SDK 异常语义）+ `perf` + `hdbss`（当前 order） | `acceptance` + `stress`，即 `950.sh all` 里的验收与四组压测 | 920B 32 分钟（func 18 分钟、perf 2 分钟、进程级验收 3.6 分钟、压测 3 分钟）。950 约 49 分钟（smoke 50 秒、func 18.5 分、perf 9 分、hdbss 4 分、进程级验收 3 分、压测 4 分，另有切栈和 netns 清理；perf 里的并发 N=16 因一次 300 s 超时多用了约 5 分钟） |
 | extended | 在 standard 之上加：<br>`special`：T18 重启、T21 四条注入、T37 两道配额，逐条改 env 并重启，共 8 次；<br>`hdbss --orders 1,9`；<br>`perf --full`：分档全表 3 遍；<br>`idle`：空闲后 restore，测法同手册第 32 章 §7 | 在 standard 之上加 `stress-ext`：<br>八组压测各 1000 轮（含 enospc）；<br>多棵树、删文件密集各 3 个种子 200 轮，再各跑一次 1000 轮的容量耗尽（`*-capacity`）；<br>all、noworkers 各 5 个种子；<br>兼容矩阵（checkpoint → pause → resume → restore） | 1 小时 50 分（另加两次切栈）：沙箱级 func 18 分、special 9.5 分（重启 8 次）、perf --full 6 分、idle 9.5 分；进程级 stress-ext 51 分。950 上 hdbss 两项不再 SKIP，约多 20 分钟 |
-| long | `run.sh soak`：16 沙箱混合稳态与 16 沙箱滚动保留各占时长的 40%，再加 T36 全规模、串行 restore 5000 次，前后对比宿主资源 | `950.sh soak`：一个沙箱里按时长连续 checkpoint / restore / delete，前后对比宿主资源 | `--hours 0.25` 试跑 37 分钟（沙箱级 20 分、进程级 15 分）；默认 4 小时时两套共约 9 小时 |
+| long | `run.sh soak`：16 沙箱混合稳态与 16 沙箱滚动保留各占时长的 40%，再加 T36 全规模、串行 restore 5000 次，前后对比宿主资源 | `950.sh soak`：一个沙箱里按时长连续 checkpoint / restore / delete，保留的 checkpoint 超过 64 个就先删一个（`--max-ckpts 64`），前后对比宿主资源 | `--hours 0.25` 试跑 37 分钟（沙箱级 20 分、进程级 15 分）；默认 4 小时时两套共约 9 小时 |
 
 **extended 和 long 期间机器要独占**：
 
@@ -160,6 +160,13 @@ bash test950.sh report --file criu-stress-ext/deldense-capacity/RESULT --lines 0
 | `criu/stress-ext` | `deldense-capacity` | 1000 轮把沙箱根盘写满。restore 杀掉用户进程之后，层切换要在内核里新建 `work/work` 目录，ENOSPC，只能报 `data_loss`（3～4 次） | 已修（gsd 常驻预留空间、杀进程前按 `f_bavail` 检查、根盘写满报 `resource_exhausted`）；这一组改用 `--capacity` 判据：只允许安全失败。920B 复验见下 |
 | `sandbox/perf` | 并发 `checkpoint_concurrent.py` | A 段 N=16 有 1 次 restore 客户端等满 300 s。根因在客户端：SDK 全部沙箱共用的 httpcore 连接池在连接总数超过 20 时，会关掉刚分给另一个线程的连接（手册第 42 章 §2.3） | 已修（SDK keepalive 上限默认等于最大连接数）；920B 4800 次 restore 从 6 次失败降到 0 |
 | `sandbox/special` | `crtest T18` | `nomad job restart` 时 orchestrator 关网络池超过 job 的 30 s kill_timeout，被 SIGKILL；Firecracker 在自己的进程组里，没被带走，由 init 收养。RPM 版 orchestrator 不含 deltabox 分支里启动时清理遗留 Firecracker 的代码（`fc/orphans.go`），所以一直留着 | 已修（2026-11-17 修复版 RPM `2026.09-3`：orchestrator 启动时结束父进程为 init 的遗留 Firecracker）；920B 复验 T18 通过，FC 在新 orchestrator 起来时即被清掉 |
+
+2026-11-30 在 920B 上跑 long（部署件 2026-11-28 版）又发现两项，2026-12-01 修复，用新部署件在 920B 上复验：
+
+| 步骤 | 项 | 原因 | 状态 |
+|---|---|---|---|
+| `sandbox/soak` | 滚动保留段结尾 15/16 可用；33 次 checkpoint 正好 30 s 或 61 s | 宿主内核的 NBD 驱动（缺上游 `8337b029f788`）在 orchestrator 对根盘设备做 fsync 时，请求发送被 Go 线程收到的信号打断，弄丢请求并在 30 s 后判死连接；一个沙箱的 4 条连接耗尽后根盘读写全部失败（手册附录 C §3.12） | 已修（2026-12-01 部署件，orchestrator 在这几步 I/O 期间屏蔽异步信号）；同负载 30 min 0 次超时，checkpoint 最长 3.6 s。**950 要重新构建并部署 RPM 才生效** |
+| `criu/soak` | `worker 意外错误`：`ENOTEMPTY` 2 次 | 单发的 `ENOTEMPTY` 是已知限制（手册第 20 章 §2.4），stress 判据原来只放行 `ENOENT`、`ESTALE` | 判据改为放行单发（同一种操作最长连续 ≤ 3 次、总数 ≤ max(3, 轮数/10000)），连续多次仍判失败。同时 soak 加 `--max-ckpts 64`：原来保留数只涨不落，约 3000 轮后 guest 镜像区放满，此后八成 create 被安全拒绝 |
 
 `stress-ext` 里各组互不依赖，一组失败不影响其余组的结果。
 

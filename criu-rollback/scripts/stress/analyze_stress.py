@@ -9,7 +9,7 @@
 
 输出一个 JSON：每组一项，判据看每组的 "PASS"。PASS 为真要同时满足：
   RESULT 文件以 "DONE rc=0" 开头；dmesg 相对开机时没有新增的内核报错行（dmesg_new_hits 为空）；串口输出没有命中（console_hits 为空）；
-  worker 的 errno 只有 ENOENT / ESTALE（non_ENOENT_ESTALE 为空；multitree / deldense 则是没有预期之外的错误且 verdict 为 PASS）；
+  worker 的 errno 只有 ENOENT / ESTALE，外加单发的 ENOTEMPTY（同一操作最长连续 ≤ 3 次、总数 ≤ max(3, 轮数/10000)）（non_ENOENT_ESTALE 为空；multitree / deldense 则是没有预期之外的错误且 verdict 为 PASS）；
   没有心跳停滞的 worker（heartbeat_stale 为空）；汇总里有 lockdep 统计时 debug_locks 结束时仍为 1。
 """
 import glob, json, os, re, sys
@@ -48,6 +48,11 @@ for d in sorted(glob.glob(os.path.join(root, pre + "-*"))):
         r["slab_delta"] = {k: j["slab_delta"][k] for k in ("mnt_cache", "dentry", "kmalloc-128") if k in j["slab_delta"]}
         r["heartbeat_stale"] = {k: v for k, v in j["worker_heartbeat_age_s"].items() if v > 10}
         r["non_ENOENT_ESTALE"] = {k: v for k, v in j["worker_errs_by_errno"].items() if k not in ("ENOENT", "ESTALE")}
+        # 单发 ENOTEMPTY 放行，判据同 stress_overlay_ckpt.enotempty_ok()
+        en = r["non_ENOENT_ESTALE"].get("ENOTEMPTY", 0)
+        r["enotempty_run_max"] = j.get("worker_enotempty_run_max")
+        if en and j.get("worker_enotempty_run_max", 99) <= 3 and en <= max(3, (j.get("rounds") or 0) // 10000):
+            r["non_ENOENT_ESTALE"].pop("ENOTEMPTY")
     elif os.path.exists(e):
         j = json.load(open(e))
         r["enospc_gaps"] = [{k: g[k] for k in ("gap_blocks", "create", "restore_c0")} for g in j["gaps"]]

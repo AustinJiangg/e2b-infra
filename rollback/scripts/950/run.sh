@@ -884,6 +884,8 @@ idle)
 soak)
 	# 总时长按 --hours 分给四项：混合稳态与滚动保留各 40%，其余是 T36 全规模（总时长的 10%，300～1800 秒）
 	# 与串行 restore 5000 次（时限为总时长的 15%）。前后各记一次宿主资源，比较是否走平。
+	# 两段 16 沙箱长跑带 --keep-on-failure：沙箱出问题（滚动保留段每轮查心跳；两段结尾查命令、写盘、心跳）
+	# 时当场抓 guest 与宿主现场，写 soak-*-diag-<沙箱>.txt，摘要打在该项日志末尾，沙箱保留 6 小时。
 	echo "$HOURS" | grep -qE '^[0-9]+(\.[0-9]+)?$' || die "--hours 要一个数，例如 --hours 8"
 	SOAK_S=$(awk -v h="$HOURS" 'BEGIN{printf "%d", h*3600*0.4}')
 	SERIAL_MIN=$(awk -v h="$HOURS" 'BEGIN{printf "%d", h*60*0.15}')
@@ -912,10 +914,10 @@ soak)
 
 	item "混合稳态 D 段（16 沙箱 × ${SOAK_S}s）" "soak-concurrent-D" "$((SOAK_S + 3600))" key_tail -- \
 		"$PY" "$ACCEPT/checkpoint_concurrent.py" --template "$TEMPLATE" --stages D \
-		--soak-sandboxes 16 --soak-seconds "$SOAK_S" --out "$OUT/soak-concurrent-D.json"
+		--soak-sandboxes 16 --soak-seconds "$SOAK_S" --keep-on-failure --out "$OUT/soak-concurrent-D.json"
 	item "滚动保留 keep 10（16 沙箱 × ${SOAK_S}s）" "soak-rolling" "$((SOAK_S + 3600))" key_tail -- \
 		env SPAWN_TIMEOUT=$((SOAK_S + 1800)) "$PY" "$ACCEPT/rolling_keep10.py" --template "$TEMPLATE" \
-		--soak-sandboxes 16 --soak-seconds "$SOAK_S" --out "$OUT/soak-rolling.json"
+		--soak-sandboxes 16 --soak-seconds "$SOAK_S" --keep-on-failure --out "$OUT/soak-rolling.json"
 	T36_S=$(awk -v h="$HOURS" 'BEGIN{s=h*3600*0.1; if (s>1800) s=1800; if (s<300) s=300; printf "%d", s}')
 	crtest_case T36 $((T36_S + 3600)) --sandboxes 16 --seconds "$T36_S"
 	item "串行 restore 5000 次" "soak-serial-5000" "$((SERIAL_MIN * 60 + 1800))" key_serial -- \
