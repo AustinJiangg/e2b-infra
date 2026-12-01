@@ -303,8 +303,16 @@ dmesg -T | grep -E 'Double reply|Connection timed out, retrying' | tail
 
 **原因**：宿主内核的 NBD 驱动缺上游修复 `8337b029f788`，orchestrator 对 NBD 设备做 fsync 时请求发送被 Go 线程收到的信号打断，驱动弄丢请求、判死连接（[附录 C §3.12](C-evolution-and-cases.md#312-nbd-请求发到一半被信号打断连接逐条失效)）。
 
+宿主内核是否缺这个修复（nbd 模块已加载时执行，结果为 0 即缺；920B 和 950 的 `6.6.0-159.4.3.154.oe2403sp4` 都是 0）：
+
+```bash
+grep -cw nbd_pending_cmd_work /proc/kallsyms
+```
+
 **怎么处置**：换 2026-12-01 起的部署件（orchestrator 在这几步 I/O 期间屏蔽异步信号）。已经降到 0/4 的沙箱无法恢复，销毁重建。
 核对二进制是否带修改：`strings /usr/bin/template-manager | grep -c withAsyncSignalsBlocked` 大于 0。
+宿主内核的缺陷本身要等发行版回合上游补丁，在那之前部署件绕开的范围见附录 C §3.12 末尾。
+要在一台宿主上直接验证内核有没有这个缺陷（例如换了内核之后），用 `rollback/scripts/probes/nbd_partial_repro.c`（附录 C §3.12 的独立复现），它只占一个空闲的 nbd 设备。
 
 ## 本章要点
 

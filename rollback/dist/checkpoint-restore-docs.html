@@ -31329,6 +31329,47 @@ checkpoint 一行包含各沙箱首次全量，未按 <code>mem_mode</code> 拆�
 来龙去脉与修改见<a href="#dC-312-nbd-请求发到一半被信号打断连接逐条失效">附录 C §3.12</a>；2026-12-01 起的部署件已修，同负载 30 min 复验 0 次。</p>
 <p>驱动也随之改了：滚动保留段每轮在写脏页的同一条 guest 命令里读一次心跳，每 60 s 直接测一次心跳是否在涨；两段 16 沙箱长跑结尾检查失败时，
 当场抓 guest 与宿主的现场写进 <code>soak-*-diag-&lt;沙箱&gt;.txt</code>，摘要打在该项日志末尾，沙箱保留 6 h（<code>--keep-on-failure</code>）。</p>
+<p><strong>修复后的完整 long</strong>（920B，2026-12-01 09:56～17:44，<code>test950.sh long</code>，两套各 4 h，三步全 PASS）：</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>段</th>
+<th>规模</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>混合稳态 D（16 沙箱 × 96 min）</td>
+<td>checkpoint 79152 次，restore 54803 次</td>
+<td>restore 逐项一致 54803 / 54803；结束 16 / 16 可用</td>
+</tr>
+<tr>
+<td>滚动保留 keep 10（16 沙箱 × 96 min）</td>
+<td>checkpoint 469929 次，restore 117668 次</td>
+<td>restore 逐项一致 117668 / 117668；结束 16 / 16 可用；心跳检查无异常</td>
+</tr>
+<tr>
+<td>T36 全规模</td>
+<td>438 条断言</td>
+<td>全过</td>
+</tr>
+<tr>
+<td>单沙箱串行 restore</td>
+<td>5000 次</td>
+<td>客户端墙钟 p50 11.0 ms、p99 19.9 ms、最大 24.1 ms</td>
+</tr>
+<tr>
+<td>进程级 soak（单沙箱 × 4 h）</td>
+<td>259773 轮：checkpoint 85165、restore 89503、delete 85105</td>
+<td>gsd 错误 0；<code>ENOTEMPTY</code> 1 次（最长连续 1）；保留数稳定在 64；p50 checkpoint 47 ms、restore 78 ms</td>
+</tr>
+</tbody>
+</table></div>
+<p>整轮宿主上 <code>Double reply</code> 与 NBD 连接超时 0 次。滚动保留段 checkpoint 的冻结窗口最大 9.9 s，是开头 16 个沙箱同时做第一次全量
+（各写出整块 guest 内存）；超过 1 s 的增量 checkpoint 47 次，全部在段开始后 193 s 以内。段开始 10 min 以后的 424400 次增量
+checkpoint，冻结窗口 p50 19.3 ms、p99 34.2 ms、最大 360 ms，客户端墙钟最大 0.80 s。进程级 orchestrator 的 RSS 4 h 里
+从 330 MB 涨到 655 MB（只记录、不判；fd 数不变）。</p>
 <h2 id="d42-9-能说明和不能说明什么">9. 能说明和不能说明什么</h2>
 <h3 id="d42-91-能说明什么">9.1 能说明什么</h3>
 <div class="tw"><table>
@@ -39790,8 +39831,14 @@ docker<span class="w"> </span>logs<span class="w"> </span>--since<span class="w"
 
 <p>每次事件是同一设备上一行 <code>Double reply</code>，30 s 后约 10 行 <code>Connection timed out, retrying (n/4 alive)</code>；<code>n</code> 随事件逐次减少，到 0/4 时这个设备就没有可用连接了。</p>
 <p><strong>原因</strong>：宿主内核的 NBD 驱动缺上游修复 <code>8337b029f788</code>，orchestrator 对 NBD 设备做 fsync 时请求发送被 Go 线程收到的信号打断，驱动弄丢请求、判死连接（<a href="#dC-312-nbd-请求发到一半被信号打断连接逐条失效">附录 C §3.12</a>）。</p>
+<p>宿主内核是否缺这个修复（nbd 模块已加载时执行，结果为 0 即缺；920B 和 950 的 <code>6.6.0-159.4.3.154.oe2403sp4</code> 都是 0）：</p>
+<div class="hl"><pre><span></span><code>grep<span class="w"> </span>-cw<span class="w"> </span>nbd_pending_cmd_work<span class="w"> </span>/proc/kallsyms
+</code></pre></div>
+
 <p><strong>怎么处置</strong>：换 2026-12-01 起的部署件（orchestrator 在这几步 I/O 期间屏蔽异步信号）。已经降到 0/4 的沙箱无法恢复，销毁重建。
-核对二进制是否带修改：<code>strings /usr/bin/template-manager | grep -c withAsyncSignalsBlocked</code> 大于 0。</p>
+核对二进制是否带修改：<code>strings /usr/bin/template-manager | grep -c withAsyncSignalsBlocked</code> 大于 0。
+宿主内核的缺陷本身要等发行版回合上游补丁，在那之前部署件绕开的范围见附录 C §3.12 末尾。
+要在一台宿主上直接验证内核有没有这个缺陷（例如换了内核之后），用 <code>rollback/scripts/probes/nbd_partial_repro.c</code>（附录 C §3.12 的独立复现），它只占一个空闲的 nbd 设备。</p>
 <h2 id="d54-本章要点">本章要点</h2>
 <ul>
 <li>先看能力文件或能力行，再看 <code>timings_ms</code> 分段，最后才看别的。分段缺哪个键，说明失败停在哪一步。</li>
@@ -48311,7 +48358,86 @@ guest 自己的读写由 Firecracker 的线程发起，不收这类信号，所�
 </tr>
 </tbody>
 </table></div>
+<p>修改后的完整 long（2026-12-01 09:56～17:44，两套各 4 h，见<a href="#d42-87-2026-11-30一个沙箱失去根盘">第 42 章 §8.7</a>）：
+宿主 <code>Double reply</code> 与连接超时都是 0 次，两段 16 沙箱长跑结尾都是 16 / 16 可用。</p>
+<p><strong>独立复现</strong>（2026-12-01，920B）：<code>rollback/scripts/probes/nbd_partial_repro.c</code> 不依赖本系统，在进程内用 socketpair 起一个内存后端的 NBD 服务端，
+经 ioctl 把一个空闲 <code>/dev/nbdN</code> 接上 4 条连接；8 个线程反复对设备做 1 MiB 缓冲写 + <code>fsync</code>，主线程每 200 µs 给每个写线程发一次 <code>SIGUSR1</code>。</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>组</th>
+<th>2 min 内的写入</th>
+<th>宿主内核日志</th>
+<th>写入出错</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>发信号</td>
+<td>3348 次，32 次超过 5 s</td>
+<td>4 次 <code>Unexpected reply</code>，每次 10 s（程序设的超时）后一批 <code>Connection timed out</code>，最后 <code>Dead connection</code>，4 条连接全部失效</td>
+<td>28 次 I/O 错误</td>
+</tr>
+<tr>
+<td>对照：不发信号</td>
+<td>36752 次，最慢 0.0 s</td>
+<td>无</td>
+<td>0</td>
+</tr>
+</tbody>
+</table></div>
+<p>回包对不上请求时，内核按情况打 <code>Unexpected reply</code>（tag 已经对不上任何在途请求）或 <code>Double reply</code>（tag 对上了、cookie 不对），两者是同一个缺陷。
+写法必须是缓冲写 + <code>fsync</code>：脏页回写的请求在调用 <code>fsync</code> 的线程里发出；<code>O_DIRECT</code> 的请求由块层转给 kblockd 的 kworker 发送，
+kworker 不收信号，同样跑 2 min 一次也不触发（用 kretprobe 看过，<code>__sock_xmit</code> 的调用方全是 kworker）。这也说明了 Firecracker 读写根盘为什么不触发。</p>
 <p>进程级 orchestrator 在删沙箱和原生 pause 导出差量时也对 NBD 设备做 fsync，没有改，记在<a href="#d27-4-内核里记录在案的">第 27 章 K-06</a>。</p>
+<p><strong>哪些宿主内核缺这个修复</strong>（2026-12-01 核对）：</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>对象</th>
+<th>方法</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>920B 宿主内核 <code>6.6.0-159.4.3.154.oe2403sp4</code></td>
+<td>nbd 模块已加载时 <code>grep -cw nbd_pending_cmd_work /proc/kallsyms</code></td>
+<td>0，不含</td>
+</tr>
+<tr>
+<td>950 宿主内核（版本与 920B 相同）</td>
+<td>同上</td>
+<td>0，不含</td>
+</tr>
+<tr>
+<td>openEuler 源码 OLK-6.6 分支（gitee，分支头 <code>5078a3a23a1e</code>）</td>
+<td><code>drivers/block/nbd.c</code> 里找补丁新增的 <code>NBD_CMD_PARTIAL_SEND</code></td>
+<td>没有；发送被打断仍返回 <code>BLK_STS_RESOURCE</code> 重新排队（第 657–671、701–711 行）</td>
+</tr>
+<tr>
+<td>社区稳定分支 linux-6.6.y（6.6.163，2026-11-23）</td>
+<td>同上</td>
+<td>没有</td>
+</tr>
+<tr>
+<td>主线</td>
+<td><code>8337b029f788</code> 是否在 v6.13、v6.14 里</td>
+<td>v6.13 不含，v6.14 起包含</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>nbd_pending_cmd_work</code> 是补丁新增的 work 回调函数，取了地址，不会被内联；符号表里没有它，就说明没有这个补丁。
+上游提交没有标 <code>Cc: stable</code>，6.6.y 稳定分支不会自动收进去，openEuler 的 6.6 内核只能由发行版自己回合。</p>
+<p>所以 950 上存在同一个缺陷。部署包里的 orchestrator 只是在自己这一侧不让发送被信号打断，宿主内核的缺陷还在。绕开之后剩下的情况：</p>
+<ul>
+<li><strong>Firecracker 读写根盘</strong>：guest 的 I/O 不经过 orchestrator 的线程。920B 上 2026-12-01 09:56 起 4 h 的 16 沙箱 soak 里，
+    宿主 <code>Double reply</code> 和连接超时都是 0 次，这条路径实际没有触发（上面的独立复现里 <code>O_DIRECT</code> 由 kworker 发送、不触发，是同一个道理）。</li>
+<li><strong>进程级 orchestrator</strong>：删沙箱、原生 pause 时偶尔多等 30 s，见 K-06。</li>
+<li><strong>宿主上其他程序</strong>：任何直接对 nbd 设备做 fsync、<code>BLKFLSBUF</code> 或 <code>O_DIRECT</code> 读写、又会收到信号的进程都可能触发，与本系统无关，但同样受这个缺陷影响。</li>
+</ul>
+<p>根治要靠宿主内核回合 <code>8337b029f788</code>。回合之后 orchestrator 里的屏蔽也不需要撤掉：屏蔽只是把信号推迟到这几步 I/O 做完再处理。
+在任意一台宿主上自查用上表第一行的命令，结果为 0 就是缺这个修复，要用 2026-12-01 起的部署件。</p>
 <h3 id="dC-313-测试侧的教训">3.13 测试侧的教训</h3>
 <p>长跑本身也会出问题，下面几条都在实际轮次里发生过：</p>
 <ul>

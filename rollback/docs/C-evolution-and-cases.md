@@ -610,7 +610,45 @@ guest 自己的读写由 Firecracker 的线程发起，不收这类信号，所�
 | restore 逐项校验 | 全部一致 | 36996 / 36996 一致 |
 | 结束时可用沙箱 | — | 16 / 16 |
 
+修改后的完整 long（2026-12-01 09:56～17:44，两套各 4 h，见[第 42 章 §8.7](42-concurrency-and-longrun.md#87-2026-11-30一个沙箱失去根盘)）：
+宿主 `Double reply` 与连接超时都是 0 次，两段 16 沙箱长跑结尾都是 16 / 16 可用。
+
+**独立复现**（2026-12-01，920B）：`rollback/scripts/probes/nbd_partial_repro.c` 不依赖本系统，在进程内用 socketpair 起一个内存后端的 NBD 服务端，
+经 ioctl 把一个空闲 `/dev/nbdN` 接上 4 条连接；8 个线程反复对设备做 1 MiB 缓冲写 + `fsync`，主线程每 200 µs 给每个写线程发一次 `SIGUSR1`。
+
+| 组 | 2 min 内的写入 | 宿主内核日志 | 写入出错 |
+|---|---|---|---|
+| 发信号 | 3348 次，32 次超过 5 s | 4 次 `Unexpected reply`，每次 10 s（程序设的超时）后一批 `Connection timed out`，最后 `Dead connection`，4 条连接全部失效 | 28 次 I/O 错误 |
+| 对照：不发信号 | 36752 次，最慢 0.0 s | 无 | 0 |
+
+回包对不上请求时，内核按情况打 `Unexpected reply`（tag 已经对不上任何在途请求）或 `Double reply`（tag 对上了、cookie 不对），两者是同一个缺陷。
+写法必须是缓冲写 + `fsync`：脏页回写的请求在调用 `fsync` 的线程里发出；`O_DIRECT` 的请求由块层转给 kblockd 的 kworker 发送，
+kworker 不收信号，同样跑 2 min 一次也不触发（用 kretprobe 看过，`__sock_xmit` 的调用方全是 kworker）。这也说明了 Firecracker 读写根盘为什么不触发。
+
 进程级 orchestrator 在删沙箱和原生 pause 导出差量时也对 NBD 设备做 fsync，没有改，记在[第 27 章 K-06](27-known-limits.md#4-内核里记录在案的)。
+
+**哪些宿主内核缺这个修复**（2026-12-01 核对）：
+
+| 对象 | 方法 | 结果 |
+|---|---|---|
+| 920B 宿主内核 `6.6.0-159.4.3.154.oe2403sp4` | nbd 模块已加载时 `grep -cw nbd_pending_cmd_work /proc/kallsyms` | 0，不含 |
+| 950 宿主内核（版本与 920B 相同） | 同上 | 0，不含 |
+| openEuler 源码 OLK-6.6 分支（gitee，分支头 `5078a3a23a1e`） | `drivers/block/nbd.c` 里找补丁新增的 `NBD_CMD_PARTIAL_SEND` | 没有；发送被打断仍返回 `BLK_STS_RESOURCE` 重新排队（第 657–671、701–711 行） |
+| 社区稳定分支 linux-6.6.y（6.6.163，2026-11-23） | 同上 | 没有 |
+| 主线 | `8337b029f788` 是否在 v6.13、v6.14 里 | v6.13 不含，v6.14 起包含 |
+
+`nbd_pending_cmd_work` 是补丁新增的 work 回调函数，取了地址，不会被内联；符号表里没有它，就说明没有这个补丁。
+上游提交没有标 `Cc: stable`，6.6.y 稳定分支不会自动收进去，openEuler 的 6.6 内核只能由发行版自己回合。
+
+所以 950 上存在同一个缺陷。部署包里的 orchestrator 只是在自己这一侧不让发送被信号打断，宿主内核的缺陷还在。绕开之后剩下的情况：
+
+- **Firecracker 读写根盘**：guest 的 I/O 不经过 orchestrator 的线程。920B 上 2026-12-01 09:56 起 4 h 的 16 沙箱 soak 里，
+  宿主 `Double reply` 和连接超时都是 0 次，这条路径实际没有触发（上面的独立复现里 `O_DIRECT` 由 kworker 发送、不触发，是同一个道理）。
+- **进程级 orchestrator**：删沙箱、原生 pause 时偶尔多等 30 s，见 K-06。
+- **宿主上其他程序**：任何直接对 nbd 设备做 fsync、`BLKFLSBUF` 或 `O_DIRECT` 读写、又会收到信号的进程都可能触发，与本系统无关，但同样受这个缺陷影响。
+
+根治要靠宿主内核回合 `8337b029f788`。回合之后 orchestrator 里的屏蔽也不需要撤掉：屏蔽只是把信号推迟到这几步 I/O 做完再处理。
+在任意一台宿主上自查用上表第一行的命令，结果为 0 就是缺这个修复，要用 2026-12-01 起的部署件。
 
 ### 3.13 测试侧的教训
 

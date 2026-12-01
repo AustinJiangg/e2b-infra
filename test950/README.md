@@ -98,7 +98,7 @@ bash test950.sh report
 | quick | `run.sh smoke`：预检、SDK 自检、能力、FC 身份、59 项正确性 | `950.sh quick`：部署自检 + `verify_gsd.py` | 5 分钟（沙箱级 smoke 45 秒、进程级 5 秒，其余是两次切栈各约 70 秒） |
 | standard | `smoke` + `func`（16 个用例、兼容矩阵、SDK 异常语义）+ `perf` + `hdbss`（当前 order） | `acceptance` + `stress`，即 `950.sh all` 里的验收与四组压测 | 920B 32 分钟（func 18 分钟、perf 2 分钟、进程级验收 3.6 分钟、压测 3 分钟）。950 约 49 分钟（smoke 50 秒、func 18.5 分、perf 9 分、hdbss 4 分、进程级验收 3 分、压测 4 分，另有切栈和 netns 清理；perf 里的并发 N=16 因一次 300 s 超时多用了约 5 分钟） |
 | extended | 在 standard 之上加：<br>`special`：T18 重启、T21 四条注入、T37 两道配额，逐条改 env 并重启，共 8 次；<br>`hdbss --orders 1,9`；<br>`perf --full`：分档全表 3 遍；<br>`idle`：空闲后 restore，测法同手册第 32 章 §7 | 在 standard 之上加 `stress-ext`：<br>八组压测各 1000 轮（含 enospc）；<br>多棵树、删文件密集各 3 个种子 200 轮，再各跑一次 1000 轮的容量耗尽（`*-capacity`）；<br>all、noworkers 各 5 个种子；<br>兼容矩阵（checkpoint → pause → resume → restore） | 1 小时 50 分（另加两次切栈）：沙箱级 func 18 分、special 9.5 分（重启 8 次）、perf --full 6 分、idle 9.5 分；进程级 stress-ext 51 分。950 上 hdbss 两项不再 SKIP，约多 20 分钟 |
-| long | `run.sh soak`：16 沙箱混合稳态与 16 沙箱滚动保留各占时长的 40%，再加 T36 全规模、串行 restore 5000 次，前后对比宿主资源 | `950.sh soak`：一个沙箱里按时长连续 checkpoint / restore / delete，保留的 checkpoint 超过 64 个就先删一个（`--max-ckpts 64`），前后对比宿主资源 | `--hours 0.25` 试跑 37 分钟（沙箱级 20 分、进程级 15 分）；默认 4 小时时两套共约 9 小时 |
+| long | `run.sh soak`：16 沙箱混合稳态与 16 沙箱滚动保留各占时长的 40%，再加 T36 全规模、串行 restore 5000 次，前后对比宿主资源 | `950.sh soak`：一个沙箱里按时长连续 checkpoint / restore / delete，保留的 checkpoint 超过 64 个就先删一个（`--max-ckpts 64`），前后对比宿主资源 | 920B 2026-12-01 默认 4 小时：共 7 小时 49 分（沙箱级 soak 220 分、进程级 soak 240 分，其余是两次切栈、smoke-after 和最后清理 netns）；`--hours 0.25` 试跑 37 分钟 |
 
 **extended 和 long 期间机器要独占**：
 
@@ -168,8 +168,8 @@ bash test950.sh report --file criu-stress-ext/deldense-capacity/RESULT --lines 0
 
 | 步骤 | 项 | 原因 | 状态 |
 |---|---|---|---|
-| `sandbox/soak` | 滚动保留段结尾 15/16 可用；33 次 checkpoint 正好 30 s 或 61 s | 宿主内核的 NBD 驱动（缺上游 `8337b029f788`）在 orchestrator 对根盘设备做 fsync 时，请求发送被 Go 线程收到的信号打断，弄丢请求并在 30 s 后判死连接；一个沙箱的 4 条连接耗尽后根盘读写全部失败（手册附录 C §3.12） | 已修（2026-12-01 部署件，orchestrator 在这几步 I/O 期间屏蔽异步信号）；同负载 30 min 0 次超时，checkpoint 最长 3.6 s。**950 要重新构建并部署 RPM 才生效** |
-| `criu/soak` | `worker 意外错误`：`ENOTEMPTY` 2 次 | 单发的 `ENOTEMPTY` 是已知限制（手册第 20 章 §2.4），stress 判据原来只放行 `ENOENT`、`ESTALE` | 判据改为放行单发（同一种操作最长连续 ≤ 3 次、总数 ≤ max(3, 轮数/10000)），连续多次仍判失败。同时 soak 加 `--max-ckpts 64`：原来保留数只涨不落，约 3000 轮后 guest 镜像区放满，此后八成 create 被安全拒绝 |
+| `sandbox/soak` | 滚动保留段结尾 15/16 可用；33 次 checkpoint 正好 30 s 或 61 s | 宿主内核的 NBD 驱动（缺上游 `8337b029f788`）在 orchestrator 对根盘设备做 fsync 时，请求发送被 Go 线程收到的信号打断，弄丢请求并在 30 s 后判死连接；一个沙箱的 4 条连接耗尽后根盘读写全部失败（手册附录 C §3.12） | 已修（2026-12-01 部署件，orchestrator 在这几步 I/O 期间屏蔽异步信号）；同负载 30 min 0 次超时，checkpoint 最长 3.6 s；2026-12-01 完整 long PASS，整轮 0 次超时。**950 要重新构建并部署 RPM 才生效** |
+| `criu/soak` | `worker 意外错误`：`ENOTEMPTY` 2 次 | 单发的 `ENOTEMPTY` 是已知限制（手册第 20 章 §2.4），stress 判据原来只放行 `ENOENT`、`ESTALE` | 判据改为放行单发（同一种操作最长连续 ≤ 3 次、总数 ≤ max(3, 轮数/10000)），连续多次仍判失败。同时 soak 加 `--max-ckpts 64`：原来保留数只涨不落，约 3000 轮后 guest 镜像区放满，此后八成 create 被安全拒绝。2026-12-01 完整 long：259773 轮，gsd 错误 0，`ENOTEMPTY` 1 次，保留数稳定在 64 |
 
 `stress-ext` 里各组互不依赖，一组失败不影响其余组的结果。
 

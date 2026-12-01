@@ -59,6 +59,7 @@ python-dotenv 从**脚本所在目录逐级向上**查找 `.env`，所以这一�
 | `pb5.py` | 跨代 4KB 拼接正确性：三代改同一个 2MB 块里的不同 4KB 页，恢复每一代都逐字节对 |
 | `probe_dirty.py` | 把恒定 400MB 的 memfile 拆开量，D/E 一对专门证明"只读也被算成脏" |
 | `uffdwp_probe.c` | 这台 arm64 内核到底支不支持 uffd 写保护、pagemap 第 57 位会不会置上（`gcc -o uffdwp_probe uffdwp_probe.c` 后直接跑） |
+| `nbd_partial_repro.c` | 宿主 nbd 驱动缺不缺上游 `8337b029f788`：进程内起 NBD 服务端接一个空闲 `/dev/nbdN`，缓冲写 + fsync 时不停发信号，缺修复时 2 min 内出 `Unexpected reply` / `Double reply`、连接全部失效（手册附录 C §3.12）。`gcc -O2 -pthread -o nbd_partial_repro nbd_partial_repro.c`，root 执行；第三个参数给 0 是不发信号的对照 |
 
 `pb3.py` / `pb4.py` `from pb2 import ...`，与 `pb2.py` 同目录即可，不必设 `PYTHONPATH`。
 
