@@ -122,10 +122,20 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(len(runner.smap_problems(dict(clean, kernel_migrations=5))), 1)
 
     def test_count_marks(self):
-        text = "Receive ubturbo_smap_migrate_out msg.\nother\n[smap-mig] page[1]\nSMAP_migrate x\n"
+        text = "Receive ubturbo_smap_migrate_out msg.\nother\n[smap-mig] page[1]\nSMAP_migrate: pre_migrate fail 3 pages\n"
         cmd = ["printf", "%s", text]
         self.assertEqual(runner.count_marks(cmd, (runner.SMAP_SERVICE_MARK,)), 1)
         self.assertEqual(runner.count_marks(cmd, runner.SMAP_KERNEL_MARKS), 2)
+        # 950 12-02 开机自启加载、随后 rmmod 的 9 行：初始化、卸载、设参数，都不是迁移
+        idle = ("SMAP_migrate_main: failed to iterate obmm_dev, ret: -2, obmm is optional, continue init\n"
+                "SMAP_migrate_dev: init SMAP migrate successfully\nSMAP_migrate_main: SMAP init successfully\n"
+                "SMAP_migrate_main: failed to iterate obmm_dev in migrate back schedule, ret: -2\n"
+                "SMAP_migrate_dev: set smapexp page type to 1\n"
+                "SMAP_migrate_dev: exit SMAP migrate\nSMAP_migrate_main: SMAP exit successfully\n")
+        self.assertEqual(runner.count_marks(["printf", "%s", idle], runner.SMAP_KERNEL_MARKS), 0)
+        # 真迁移：“SMAP_migrate: [smap-mig] …” 同时含两个标记，只算一行
+        self.assertEqual(runner.count_marks(["printf", "%s", "SMAP_migrate: [smap-mig] page[0] paddr=0x1\n"],
+                                            runner.SMAP_KERNEL_MARKS), 1)
         self.assertIsNone(runner.count_marks(["/nonexistent-cmd"], ("x",)))
 
     def test_check_smap_records(self):

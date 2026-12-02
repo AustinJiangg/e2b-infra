@@ -444,9 +444,11 @@ SMAP_SERVICE = "ubturbo"
 # smap 的内核模块：smap_tiering、smap_access_tracking、smap_histogram_tracking，实验变体 smapexp、smap_haft_exp
 SMAP_MODULE_PREFIXES = ("smap", "haft")
 # 迁移的痕迹：ubturbo 收到迁出请求时记 “Receive ubturbo_smap_migrate_out msg”；
-# 内核模块迁移时打印 “[smap-mig] …” 或 “SMAP_migrate …”（不经 ubturbo 的 smapexp 也打印后者）
+# 内核模块迁移时打印 “[smap-mig] …” 或 “SMAP_migrate: …”（不经 ubturbo 的 smapexp 也打印后者）。
+# 只认紧跟冒号的 “SMAP_migrate:”：模块加载、卸载、设参数打的是 “SMAP_migrate_main: SMAP init successfully”、
+# “SMAP_migrate_dev: exit SMAP migrate” 这类行，没有迁移，不能算（950 12-02 开机自启后被这类行挡住开测）
 SMAP_SERVICE_MARK = "ubturbo_smap_migrate_out"
-SMAP_KERNEL_MARKS = ("[smap-mig]", "SMAP_migrate")
+SMAP_KERNEL_MARKS = ("[smap-mig]", "SMAP_migrate:")
 
 
 def count_marks(cmd, marks):

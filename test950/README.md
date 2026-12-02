@@ -35,7 +35,7 @@ test950 在三个时刻各查一次：开测前（在建结果目录之前查，
 | `ubturbo` 服务在运行 | `systemctl is-active ubturbo` |
 | 加载着 smap 内核模块（`smap_tiering`、`smapexp`、`smap_haft_exp` 等，名字以 `smap` 或 `haft` 开头） | `/proc/modules` |
 | 本次开机以来 `ubturbo` 收到过迁出请求 | `journalctl -b -u ubturbo` 里的 `ubturbo_smap_migrate_out` |
-| 本次开机以来内核做过 smap 迁移（含不经 `ubturbo` 的实验模块） | `journalctl -b -k` 里的 `[smap-mig]`、`SMAP_migrate` |
+| 本次开机以来内核做过 smap 迁移（含不经 `ubturbo` 的实验模块） | `journalctl -b -k` 里的 `[smap-mig]`、`SMAP_migrate:`（只认紧跟冒号的；`SMAP_migrate_main:`、`SMAP_migrate_dev:` 是模块加载、卸载时打的，不算） |
 
 - 开测前、某一步开始前有 smap 活动：不开测、停下，这一步留着“待跑”。
 - 某一步结束后才发现：这一步记为“作废”，原来的判定写在摘要里，然后停下。
