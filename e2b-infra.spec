@@ -18,6 +18,7 @@ Source7:        patch_e2b.py
 Source8:        firecracker.arm
 Source9:        ubuntu-22.04-custom.tar.gz
 Patch1:         0001-adapted-for-arm-architecture.patch
+Patch2:         0002-overlayfs-fallback-for-kernels-without-lowerdir-plus.patch
 
 BuildRequires:  make
 BuildRequires:  gcc
