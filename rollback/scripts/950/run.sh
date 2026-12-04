@@ -914,7 +914,7 @@ soak)
 
 	item "混合稳态 D 段（16 沙箱 × ${SOAK_S}s）" "soak-concurrent-D" "$((SOAK_S + 3600))" key_tail -- \
 		"$PY" "$ACCEPT/checkpoint_concurrent.py" --template "$TEMPLATE" --stages D \
-		--soak-sandboxes 16 --soak-seconds "$SOAK_S" --keep-on-failure --out "$OUT/soak-concurrent-D.json"
+		--soak-sandboxes 16 --soak-seconds "$SOAK_S" --max-ckpts 256 --keep-on-failure --out "$OUT/soak-concurrent-D.json"
 	item "滚动保留 keep 10（16 沙箱 × ${SOAK_S}s）" "soak-rolling" "$((SOAK_S + 3600))" key_tail -- \
 		env SPAWN_TIMEOUT=$((SOAK_S + 1800)) "$PY" "$ACCEPT/rolling_keep10.py" --template "$TEMPLATE" \
 		--soak-sandboxes 16 --soak-seconds "$SOAK_S" --keep-on-failure --out "$OUT/soak-rolling.json"

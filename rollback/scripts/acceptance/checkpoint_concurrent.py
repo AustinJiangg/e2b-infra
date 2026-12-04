@@ -941,6 +941,9 @@ def stage_b(args, store, meter, results):
 def stage_d(args, store, meter, results):
     S, T = args.soak_sandboxes, args.soak_seconds
     log("\n===== D. 混合稳态：%d 个沙箱各自随机 create/restore/delete 跑 %d s，每次 restore 逐项验现场 =====" % (S, T))
+    cap = args.max_ckpts
+    if cap > 0:
+        log("  每个沙箱同时最多留 %d 个 checkpoint，到了上限这一步改成随机删一个" % cap)
     # 沙箱寿命要盖住整段（默认 3600 s，--soak-seconds 更长时沙箱会中途被回收）
     boxes, errs, spawn_s = spawn(S, args.template, store, "d-", timeout=max(3600, T + 1800))
     log("  建沙箱：%d 成功 %d 失败，%.1f s" % (len(boxes), len(errs), spawn_s))
@@ -969,7 +972,11 @@ def stage_d(args, store, meter, results):
             ids = list(b.scenes.keys())
             x = rng.random()
             try:
-                if x < 0.5 or len(ids) < 2:
+                # 不封顶时 create 占一半、delete 只占 15%，checkpoint 只增不减：950 上 16 沙箱
+                # 22 分钟就把 1.1 TB 的根盘写到 orchestrator 的 4 GiB 保留线（2026-12-03）。
+                if cap > 0 and len(ids) >= cap:
+                    r = b.delete(rng.choice(ids))
+                elif x < 0.5 or len(ids) < 2:
                     gen += 1
                     g = "g%d" % gen
                     try:
@@ -1193,6 +1200,8 @@ def main():
                          "auto 先探一次 connect() 能否打 checkpoint，不能则回退 shared")
     ap.add_argument("--soak-sandboxes", type=int, default=8, help="D 段沙箱数")
     ap.add_argument("--soak-seconds", type=int, default=180, help="D 段时长")
+    ap.add_argument("--max-ckpts", type=int, default=0,
+                    help="D 段每个沙箱同时存在的 checkpoint 上限，到了就改做 delete；0 为不封顶")
     ap.add_argument("--lifecycle", action="store_true", help="允许跑 C 段（可能打挂 orchestrator）")
     ap.add_argument("--keep-on-failure", action="store_true",
                     help="D 段里 restore 后 guest 失联的沙箱不 kill，留现场并做一次二次 restore 诊断")
