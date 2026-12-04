@@ -1,4 +1,9 @@
 %define debug_package %{nil}
+# Do not byte-compile the deploy scripts (build_prod.py, patch_e2b.py, dep/*.py): they are run
+# as plain scripts. rpm on openEuler 22.03 compiles every .py in the buildroot by default and the
+# resulting /opt/e2b-infra/__pycache__/*.pyc fail the build as "Installed (but unpackaged)".
+%global _python_bytecompile_extra 0
+%global __os_install_post %(echo '%{__os_install_post}' | sed -e 's!/usr/lib[^[:space:]]*/brp-python-bytecompile[[:space:]].*$!!g')
 %global tag 2026.09
 
 Name:           e2b-infra
